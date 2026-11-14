@@ -3,6 +3,7 @@ apenas leitura de atributos, geometria (comprimento, coordenadas) e vínculo tre
 import csv
 import os
 
+from .schema import LAYERS
 from qgis.core import NULL, QgsDistanceArea, QgsProject, QgsSpatialIndex, QgsUnitTypes
 
 TOL_M = 1.0  # distância máxima (m) para ligar a ponta de um trecho a um ponto
@@ -48,9 +49,9 @@ def _write(path, header, rows):
 
 def export_all(folder):
     """Gera rede_trechos.csv, rede_nos.csv e plantio_linhas.csv. Retorna lista de arquivos."""
-    lines, points, plantio = _layer("irrigis_linhas"), _layer("irrigis_pontos"), _layer("irrigis_plantio")
+    lines, points, plantio = _layer(LAYERS["trechos"][1]), _layer(LAYERS["nos"][1]), _layer(LAYERS["plantio"][1])
     if lines is None or points is None:
-        raise RuntimeError("Camadas irrigis_linhas e irrigis_pontos não encontradas.")
+        raise RuntimeError("Camadas Trechos e Nós não encontradas.")
     out = []
 
     idx = QgsSpatialIndex(points.getFeatures())
@@ -64,7 +65,7 @@ def export_all(folder):
                 return f
         return None
 
-    header = ["id_trecho", "tipo", "no_inicial", "no_final", "x_ini", "y_ini", "x_fim", "y_fim",
+    header = ["id_trecho", "tipo", "ref_tubo", "no_inicial", "no_final", "x_ini", "y_ini", "x_fim", "y_fim",
               "comprimento_m", "diametro_mm", "material", "vazao_lh",
               "cota_ini_m", "cota_fim_m", "observacao"]
     da = _distance_area(lines)
@@ -74,7 +75,7 @@ def export_all(folder):
         a, b = _ends(g)
         na, nb = node(a), node(b)
         rows.append([
-            _fmt(f["id_trecho"]), _fmt(f["tipo"]),
+            _fmt(f["id_trecho"]), _fmt(f["tipo"]), _fmt(f["ref_tubo"]),
             _fmt(na["id_ponto"]) if na else "", _fmt(nb["id_ponto"]) if nb else "",
             _fmt(round(a.x(), 3)), _fmt(round(a.y(), 3)), _fmt(round(b.x(), 3)), _fmt(round(b.y(), 3)),
             _fmt(round(_length_m(da, g), 2)), _fmt(f["diametro_mm"]), _fmt(f["material"]),
@@ -86,11 +87,11 @@ def export_all(folder):
     _write(p, header, rows)
     out.append(p)
 
-    header = ["id_ponto", "tipo", "x", "y", "diametro_mm", "vazao_lh", "cota_m", "observacao"]
+    header = ["id_ponto", "tipo_dispositivo", "x", "y", "diametro_mm", "vazao_lh", "cota_m", "observacao"]
     rows = []
     for f in points.getFeatures():
         pt = f.geometry().asPoint()
-        rows.append([_fmt(f["id_ponto"]), _fmt(f["tipo"]), _fmt(round(pt.x(), 3)), _fmt(round(pt.y(), 3)),
+        rows.append([_fmt(f["id_ponto"]), _fmt(f["tipo_dispositivo"]), _fmt(round(pt.x(), 3)), _fmt(round(pt.y(), 3)),
                      _fmt(f["diametro_mm"]), _fmt(f["vazao_lh"]), _fmt(f["cota_m"]), _fmt(f["observacao"])])
     p = os.path.join(folder, "rede_nos.csv")
     _write(p, header, rows)
@@ -98,8 +99,8 @@ def export_all(folder):
 
     if plantio is not None:
         da = _distance_area(plantio)
-        header = ["id_linha", "cultura", "espac_plantas_m", "espac_linhas_m", "comprimento_m", "observacao"]
-        rows = [[_fmt(f["id_linha"]), _fmt(f["cultura"]), _fmt(f["espac_plantas_m"]),
+        header = ["id_linha", "ref_talhao", "cultura", "espac_plantas_m", "espac_linhas_m", "comprimento_m", "observacao"]
+        rows = [[_fmt(f["id_linha"]), _fmt(f["ref_talhao"]), _fmt(f["cultura"]), _fmt(f["espac_plantas_m"]),
                  _fmt(f["espac_linhas_m"]), _fmt(round(_length_m(da, f.geometry()), 2)),
                  _fmt(f["observacao"])] for f in plantio.getFeatures()]
         p = os.path.join(folder, "plantio_linhas.csv")

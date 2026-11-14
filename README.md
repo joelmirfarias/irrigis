@@ -15,17 +15,20 @@ O plugin faz quatro coisas, todas dentro do QGIS:
 
 ## Camadas e atributos
 
-| Camada | Atributos |
-|---|---|
-| `irrigis_linhas` (trechos) | id_trecho, tipo, diametro_mm, material, vazao_lh, comprimento_m (automático), observacao |
-| `irrigis_pontos` (nós) | id_ponto, tipo, diametro_mm, vazao_lh, cota_m, observacao |
-| `irrigis_plantio` | id_linha, cultura, espac_plantas_m, espac_linhas_m, comprimento_m (automático), observacao |
+Nomes e organização inspirados nas camadas do DripNode (apenas a estrutura de dados; nenhum código, regra ou classificação foi trazido).
+
+| Camada | Geometria | Atributos |
+|---|---|---|
+| `Nós` | ponto | id_ponto, tipo_dispositivo, diametro_mm, vazao_lh, cota_m, observacao |
+| `Trechos` | linha | id_trecho, tipo, ref_tubo, diametro_mm, material, vazao_lh, comprimento_m (automático), observacao |
+| `Talhões` | polígono | id_talhao, cultura, espac_linhas_m, espac_plantas_m, area_ha (automático), observacao |
+| `Linhas de plantio` | linha | id_linha, ref_talhao, cultura, espac_plantas_m, espac_linhas_m, comprimento_m (automático), observacao |
 
 ## Exportação CSV
 
 *Irrigis: exportar CSV para planilha* gera três arquivos em uma pasta escolhida:
 
-- `rede_trechos.csv`: **uma linha por trecho**, com no_inicial, no_final (id do ponto na ponta do trecho, tolerância de 1 m), coordenadas das pontas, comprimento geodésico em metros, diâmetro, material, vazão e cotas inicial e final (vindas dos pontos).
+- `rede_trechos.csv`: **uma linha por trecho**, com ref_tubo, no_inicial, no_final (id do ponto na ponta do trecho, tolerância de 1 m), coordenadas das pontas, comprimento geodésico em metros, diâmetro, material, vazão e cotas inicial e final (vindas dos pontos).
 - `rede_nos.csv`: uma linha por ponto.
 - `plantio_linhas.csv`: uma linha por linha de plantio.
 
@@ -38,13 +41,13 @@ Formato: UTF-8 com BOM, separador `;` e decimal com vírgula (abre direto no Exc
 ## Uso
 
 1. Copie a pasta `irrigis/` para o diretório de plugins do QGIS e ative em *Plugins > Gerenciar*.
-2. *Criar camadas* gera um GeoPackage com as três camadas. Use um CRS projetado (metros) no projeto.
+2. *Criar camadas* gera um GeoPackage com as quatro camadas. Use um CRS projetado (metros) no projeto.
 3. *Desenhar linha / ponto / linha de plantio* ativa a camada e a digitalização; o formulário de atributos abre a cada feição.
 4. Exporte o CSV e plote a folha quando o desenho estiver pronto.
 
 ## Estado
 
-Versão 0.2.0, escrita sem teste dentro do QGIS (só verificação de sintaxe). Precisa de uma rodada de teste (QGIS 3.22+).
+Versão 0.2.0. Testada em QGIS 3.34 sem interface gráfica: criação das quatro camadas no GeoPackage, exportação dos três CSV a partir de feições de exemplo (nós ligados ao trecho, cotas, comprimento) e criação da folha ABNT. Ainda não testada com cliques na interface do QGIS (botões, formulário de atributos, ferramenta de digitalização).
 
 ## Dúvidas registradas
 

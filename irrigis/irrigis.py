@@ -8,7 +8,7 @@ from qgis.PyQt.QtWidgets import QAction, QFileDialog, QInputDialog, QMessageBox
 
 from .export import export_all
 from .layout import PAPERS, create_layout
-from .schema import LINE_FIELDS, PLANTIO_FIELDS, POINT_FIELDS
+from .schema import LAYERS
 
 
 def _memory_layer(geom, name, fields, crs):
@@ -24,9 +24,10 @@ def _configure(layer, fields):
         if values:
             cfg = {"map": [{v: v} for v in values]}
             layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup("ValueMap", cfg))
-    idx = layer.fields().indexOf("comprimento_m")
-    if idx >= 0:
-        layer.setDefaultValueDefinition(idx, QgsDefaultValue("round($length, 2)", True))
+    for campo, expr in (("comprimento_m", "round($length, 2)"), ("area_ha", "round($area / 10000, 4)")):
+        idx = layer.fields().indexOf(campo)
+        if idx >= 0:
+            layer.setDefaultValueDefinition(idx, QgsDefaultValue(expr, True))
 
 
 class IrrigisPlugin:
@@ -37,8 +38,9 @@ class IrrigisPlugin:
     def initGui(self):
         for text, slot in [
             ("Irrigis: criar camadas (linhas e pontos)", self.create_layers),
-            ("Irrigis: desenhar linha", lambda: self.draw("linhas")),
-            ("Irrigis: desenhar ponto", lambda: self.draw("pontos")),
+            ("Irrigis: desenhar trecho (linha)", lambda: self.draw("trechos")),
+            ("Irrigis: desenhar nó (ponto)", lambda: self.draw("nos")),
+            ("Irrigis: desenhar talhão", lambda: self.draw("talhoes")),
             ("Irrigis: desenhar linha de plantio", lambda: self.draw("plantio")),
             ("Irrigis: exportar CSV para planilha", self.export_csv),
             ("Irrigis: plotar em folha ABNT", self.make_layout),
@@ -63,10 +65,7 @@ class IrrigisPlugin:
         if not path.endswith(".gpkg"):
             path += ".gpkg"
         crs = QgsProject.instance().crs()
-        specs = [("LineString", "irrigis_linhas", LINE_FIELDS),
-                 ("Point", "irrigis_pontos", POINT_FIELDS),
-                 ("LineString", "irrigis_plantio", PLANTIO_FIELDS)]
-        for i, (geom, name, fields) in enumerate(specs):
+        for i, (geom, name, fields) in enumerate(LAYERS.values()):
             mem = _memory_layer(geom, name, fields, crs)
             opts = QgsVectorFileWriter.SaveVectorOptions()
             opts.driverName = "GPKG"
@@ -106,7 +105,7 @@ class IrrigisPlugin:
             create_layout(self.iface, title, author, paper)
 
     def _find(self, kind):
-        found = QgsProject.instance().mapLayersByName(f"irrigis_{kind}")
+        found = QgsProject.instance().mapLayersByName(LAYERS[kind][1])
         return found[0] if found else None
 
     def draw(self, kind):

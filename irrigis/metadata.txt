@@ -1,0 +1,16 @@
+[general]
+name=Irrigis
+qgisMinimumVersion=3.22
+description=Desenho de redes de irrigação e registro de atributos (TCC).
+version=0.1.0
+author=Joelmir Farias
+email=
+about=Plugin para desenhar linhas e pontos de uma rede de irrigação no QGIS e preencher atributos (diâmetro, vazão, comprimento etc.). Não realiza cálculo hidráulico nem classificação de rede.
+tracker=
+repository=
+tags=irrigação, rede, desenho, atributos
+homepage=
+category=Plugins
+icon=
+experimental=True
+deprecated=False

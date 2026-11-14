@@ -4,9 +4,11 @@ from qgis.core import (
     QgsCoordinateTransformContext, QgsDefaultValue, QgsEditorWidgetSetup, QgsField,
     QgsProject, QgsVectorFileWriter, QgsVectorLayer,
 )
-from qgis.PyQt.QtWidgets import QAction, QFileDialog, QMessageBox
+from qgis.PyQt.QtWidgets import QAction, QFileDialog, QInputDialog, QMessageBox
 
-from .schema import LINE_FIELDS, POINT_FIELDS
+from .export import export_all
+from .layout import PAPERS, create_layout
+from .schema import LINE_FIELDS, PLANTIO_FIELDS, POINT_FIELDS
 
 
 def _memory_layer(geom, name, fields, crs):
@@ -37,6 +39,9 @@ class IrrigisPlugin:
             ("Irrigis: criar camadas (linhas e pontos)", self.create_layers),
             ("Irrigis: desenhar linha", lambda: self.draw("linhas")),
             ("Irrigis: desenhar ponto", lambda: self.draw("pontos")),
+            ("Irrigis: desenhar linha de plantio", lambda: self.draw("plantio")),
+            ("Irrigis: exportar CSV para planilha", self.export_csv),
+            ("Irrigis: plotar em folha ABNT", self.make_layout),
         ]:
             act = QAction(text, self.iface.mainWindow())
             act.triggered.connect(slot)
@@ -59,7 +64,8 @@ class IrrigisPlugin:
             path += ".gpkg"
         crs = QgsProject.instance().crs()
         specs = [("LineString", "irrigis_linhas", LINE_FIELDS),
-                 ("Point", "irrigis_pontos", POINT_FIELDS)]
+                 ("Point", "irrigis_pontos", POINT_FIELDS),
+                 ("LineString", "irrigis_plantio", PLANTIO_FIELDS)]
         for i, (geom, name, fields) in enumerate(specs):
             mem = _memory_layer(geom, name, fields, crs)
             opts = QgsVectorFileWriter.SaveVectorOptions()
@@ -75,6 +81,29 @@ class IrrigisPlugin:
             layer = QgsVectorLayer(f"{path}|layername={name}", name, "ogr")
             _configure(layer, fields)
             QgsProject.instance().addMapLayer(layer)
+
+    def export_csv(self):
+        folder = QFileDialog.getExistingDirectory(self.iface.mainWindow(), "Pasta para os CSV")
+        if not folder:
+            return
+        try:
+            files = export_all(folder)
+        except Exception as exc:  # mostra o erro ao usuário em vez de falhar em silêncio
+            QMessageBox.warning(self.iface.mainWindow(), "Irrigis", str(exc))
+            return
+        QMessageBox.information(self.iface.mainWindow(), "Irrigis", "Gerados:\n" + "\n".join(files))
+
+    def make_layout(self):
+        win = self.iface.mainWindow()
+        title, ok = QInputDialog.getText(win, "Irrigis", "Título da prancha:")
+        if not ok or not title:
+            return
+        author, ok = QInputDialog.getText(win, "Irrigis", "Autor:")
+        if not ok:
+            return
+        paper, ok = QInputDialog.getItem(win, "Irrigis", "Folha:", list(PAPERS), 0, False)
+        if ok:
+            create_layout(self.iface, title, author, paper)
 
     def _find(self, kind):
         found = QgsProject.instance().mapLayersByName(f"irrigis_{kind}")

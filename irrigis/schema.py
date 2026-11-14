@@ -20,3 +20,12 @@ POINT_FIELDS = [
     ("cota_m", QVariant.Double, None),
     ("observacao", QVariant.String, None),
 ]
+
+PLANTIO_FIELDS = [
+    ("id_linha", QVariant.String, None),
+    ("cultura", QVariant.String, None),
+    ("espac_plantas_m", QVariant.Double, None),
+    ("espac_linhas_m", QVariant.Double, None),
+    ("comprimento_m", QVariant.Double, None),  # preenchido por expressão $length
+    ("observacao", QVariant.String, None),
+]

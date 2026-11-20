@@ -21,7 +21,7 @@ Nomes e organização inspirados nas camadas do DripNode (apenas a estrutura de 
 |---|---|---|
 | `Nós` | ponto | id_ponto, tipo_dispositivo, diametro_mm, vazao_lh, cota_m, observacao |
 | `Trechos` | linha | id_trecho, tipo, ref_tubo, diametro_mm, material, vazao_lh, comprimento_m (automático), observacao |
-| `Talhões` | polígono | id_talhao, cultura, espac_linhas_m, espac_plantas_m, area_ha (automático), observacao |
+| `Talhões` | polígono | id_talhao, cultura, espac_linhas_m, espac_plantas_m, tipo_emissor, espac_emissores_m, vazao_nominal_lh, pressao_servico_mca, diametro_interno_mm, coef_k, expoente_x, area_ha (automático), observacao |
 | `Linhas de plantio` | linha | id_linha, ref_talhao, cultura, espac_plantas_m, espac_linhas_m, comprimento_m (automático), observacao |
 
 ## Exportação CSV

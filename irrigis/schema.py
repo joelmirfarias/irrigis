@@ -37,6 +37,14 @@ TALHAO_FIELDS = [
     ("cultura", QVariant.String, None),
     ("espac_linhas_m", QVariant.Double, None),
     ("espac_plantas_m", QVariant.Double, None),
+    # Dados do emissor: só registro; a planilha faz o cálculo.
+    ("tipo_emissor", QVariant.String, ["gotejador", "microaspersor", "aspersor", "outro"]),
+    ("espac_emissores_m", QVariant.Double, None),
+    ("vazao_nominal_lh", QVariant.Double, None),
+    ("pressao_servico_mca", QVariant.Double, None),
+    ("diametro_interno_mm", QVariant.Double, None),
+    ("coef_k", QVariant.Double, None),
+    ("expoente_x", QVariant.Double, None),
     ("area_ha", QVariant.Double, None),  # preenchido por expressão $area
     ("observacao", QVariant.String, None),
 ]

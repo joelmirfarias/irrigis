@@ -15,7 +15,7 @@ O plugin faz quatro coisas, todas dentro do QGIS:
 
 ## Camadas e atributos
 
-Nomes e organização inspirados nas camadas do DripNode (apenas a estrutura de dados; nenhum código, regra ou classificação foi trazido).
+Estrutura de dados própria do Irrigis: apenas atributos de entrada, sem cálculo nem classificação.
 
 | Camada | Geometria | Atributos |
 |---|---|---|

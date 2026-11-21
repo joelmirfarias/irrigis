@@ -49,7 +49,7 @@ TALHAO_FIELDS = [
     ("observacao", QVariant.String, None),
 ]
 
-# Nomes e organização inspirados nas camadas do DripNode (só estrutura de dados, sem regras de cálculo).
+# Camadas do Irrigis: apenas estrutura de dados de entrada, sem regras de cálculo.
 # chave -> (geometria, nome da camada no QGIS, campos)
 LAYERS = {
     "nos": ("Point", "Nós", POINT_FIELDS),

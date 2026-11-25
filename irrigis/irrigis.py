@@ -37,7 +37,8 @@ class IrrigisPlugin:
 
     def initGui(self):
         for text, slot in [
-            ("Irrigis: criar camadas (linhas e pontos)", self.create_layers),
+            ("Irrigis: criar camadas (nova rede)", self.create_layers),
+            ("Irrigis: abrir rede existente (.gpkg)", self.open_network),
             ("Irrigis: desenhar trecho (linha)", lambda: self.draw("trechos")),
             ("Irrigis: desenhar nó (ponto)", lambda: self.draw("nos")),
             ("Irrigis: desenhar talhão", lambda: self.draw("talhoes")),
@@ -80,6 +81,23 @@ class IrrigisPlugin:
             layer = QgsVectorLayer(f"{path}|layername={name}", name, "ogr")
             _configure(layer, fields)
             QgsProject.instance().addMapLayer(layer)
+
+    def open_network(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self.iface.mainWindow(), "Abrir rede Irrigis", "", "GeoPackage (*.gpkg)")
+        if not path:
+            return
+        faltam = []
+        for geom, name, fields in LAYERS.values():
+            layer = QgsVectorLayer(f"{path}|layername={name}", name, "ogr")
+            if not layer.isValid():
+                faltam.append(name)
+                continue
+            _configure(layer, fields)
+            QgsProject.instance().addMapLayer(layer)
+        if faltam:
+            QMessageBox.warning(self.iface.mainWindow(), "Irrigis",
+                                "Camadas não encontradas no arquivo: " + ", ".join(faltam))
 
     def export_csv(self):
         folder = QFileDialog.getExistingDirectory(self.iface.mainWindow(), "Pasta para os CSV")

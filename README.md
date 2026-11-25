@@ -40,14 +40,15 @@ Formato: UTF-8 com BOM, separador `;` e decimal com vírgula (abre direto no Exc
 
 ## Uso
 
-1. Copie a pasta `irrigis/` para o diretório de plugins do QGIS e ative em *Plugins > Gerenciar*.
+1. Instale pelo ZIP da página de *Releases* (QGIS: *Plugins > Gerenciar e Instalar > Instalar a partir do ZIP*) ou copie a pasta `irrigis/` para o diretório de plugins e ative em *Plugins > Gerenciar*.
 2. *Criar camadas* gera um GeoPackage com as quatro camadas. Use um CRS projetado (metros) no projeto.
-3. *Desenhar linha / ponto / linha de plantio* ativa a camada e a digitalização; o formulário de atributos abre a cada feição.
-4. Exporte o CSV e plote a folha quando o desenho estiver pronto.
+3. Para retomar um trabalho, use *Abrir rede existente (.gpkg)*.
+4. *Desenhar linha / ponto / linha de plantio* ativa a camada e a digitalização; o formulário de atributos abre a cada feição.
+5. Exporte o CSV e plote a folha quando o desenho estiver pronto.
 
 ## Estado
 
-Versão 0.2.0. Testada em QGIS 3.34 sem interface gráfica: criação das quatro camadas no GeoPackage, exportação dos três CSV a partir de feições de exemplo (nós ligados ao trecho, cotas, comprimento) e criação da folha ABNT. Ainda não testada com cliques na interface do QGIS (botões, formulário de atributos, ferramenta de digitalização).
+Versão 0.3.0. Testada em QGIS 3.34 sem interface gráfica: criação das quatro camadas no GeoPackage, exportação dos três CSV a partir de feições de exemplo (nós ligados ao trecho, cotas, comprimento) e criação da folha ABNT. Ainda não testada com cliques na interface do QGIS (botões, formulário de atributos, ferramenta de digitalização).
 
 ## Dúvidas registradas
 

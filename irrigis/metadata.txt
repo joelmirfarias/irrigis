@@ -2,7 +2,7 @@
 name=Irrigis
 qgisMinimumVersion=3.22
 description=Desenho de rede e plantio, atributos, exportação CSV para planilha e folha ABNT (TCC).
-version=0.2.0
+version=0.3.0
 author=Joelmir Farias
 email=
 about=Desenha rede de irrigação e linhas de plantio no QGIS, registra atributos, exporta CSV para dimensionamento em planilha e plota em folha ABNT. Não realiza cálculo hidráulico.

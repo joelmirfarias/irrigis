@@ -9,7 +9,7 @@ from qgis.PyQt.QtGui import QFont
 
 MM = QgsUnitTypes.LayoutMillimeters
 PAPERS = {"A4": (297, 210), "A3": (420, 297), "A2": (594, 420)}  # paisagem
-CARIMBO_W, CARIMBO_H = 175, 40
+CARIMBO_W, CARIMBO_H = 175, 48
 
 
 def _place(item, x, y, w, h):

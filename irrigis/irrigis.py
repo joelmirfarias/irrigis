@@ -4,9 +4,11 @@ from qgis.core import (
     QgsCoordinateTransformContext, QgsDefaultValue, QgsEditorWidgetSetup, QgsField,
     QgsProject, QgsVectorFileWriter, QgsVectorLayer,
 )
-from qgis.PyQt.QtWidgets import QAction, QFileDialog, QMessageBox
+from qgis.PyQt.QtWidgets import QAction, QFileDialog, QInputDialog, QMessageBox
 
-from .schema import LINE_FIELDS, POINT_FIELDS
+from .export import export_all
+from .layout import PAPERS, create_layout
+from .schema import LAYERS
 
 
 def _memory_layer(geom, name, fields, crs):
@@ -22,9 +24,10 @@ def _configure(layer, fields):
         if values:
             cfg = {"map": [{v: v} for v in values]}
             layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup("ValueMap", cfg))
-    idx = layer.fields().indexOf("comprimento_m")
-    if idx >= 0:
-        layer.setDefaultValueDefinition(idx, QgsDefaultValue("round($length, 2)", True))
+    for campo, expr in (("comprimento_m", "round($length, 2)"), ("area_ha", "round($area / 10000, 4)")):
+        idx = layer.fields().indexOf(campo)
+        if idx >= 0:
+            layer.setDefaultValueDefinition(idx, QgsDefaultValue(expr, True))
 
 
 class IrrigisPlugin:
@@ -34,9 +37,14 @@ class IrrigisPlugin:
 
     def initGui(self):
         for text, slot in [
-            ("Irrigis: criar camadas (linhas e pontos)", self.create_layers),
-            ("Irrigis: desenhar linha", lambda: self.draw("linhas")),
-            ("Irrigis: desenhar ponto", lambda: self.draw("pontos")),
+            ("Irrigis: criar camadas (nova rede)", self.create_layers),
+            ("Irrigis: abrir rede existente (.gpkg)", self.open_network),
+            ("Irrigis: desenhar trecho (linha)", lambda: self.draw("trechos")),
+            ("Irrigis: desenhar nó (ponto)", lambda: self.draw("nos")),
+            ("Irrigis: desenhar talhão", lambda: self.draw("talhoes")),
+            ("Irrigis: desenhar linha de plantio", lambda: self.draw("plantio")),
+            ("Irrigis: exportar CSV para planilha", self.export_csv),
+            ("Irrigis: plotar em folha ABNT", self.make_layout),
         ]:
             act = QAction(text, self.iface.mainWindow())
             act.triggered.connect(slot)
@@ -58,9 +66,7 @@ class IrrigisPlugin:
         if not path.endswith(".gpkg"):
             path += ".gpkg"
         crs = QgsProject.instance().crs()
-        specs = [("LineString", "irrigis_linhas", LINE_FIELDS),
-                 ("Point", "irrigis_pontos", POINT_FIELDS)]
-        for i, (geom, name, fields) in enumerate(specs):
+        for i, (geom, name, fields) in enumerate(LAYERS.values()):
             mem = _memory_layer(geom, name, fields, crs)
             opts = QgsVectorFileWriter.SaveVectorOptions()
             opts.driverName = "GPKG"
@@ -76,8 +82,48 @@ class IrrigisPlugin:
             _configure(layer, fields)
             QgsProject.instance().addMapLayer(layer)
 
+    def open_network(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self.iface.mainWindow(), "Abrir rede Irrigis", "", "GeoPackage (*.gpkg)")
+        if not path:
+            return
+        faltam = []
+        for geom, name, fields in LAYERS.values():
+            layer = QgsVectorLayer(f"{path}|layername={name}", name, "ogr")
+            if not layer.isValid():
+                faltam.append(name)
+                continue
+            _configure(layer, fields)
+            QgsProject.instance().addMapLayer(layer)
+        if faltam:
+            QMessageBox.warning(self.iface.mainWindow(), "Irrigis",
+                                "Camadas não encontradas no arquivo: " + ", ".join(faltam))
+
+    def export_csv(self):
+        folder = QFileDialog.getExistingDirectory(self.iface.mainWindow(), "Pasta para os CSV")
+        if not folder:
+            return
+        try:
+            files = export_all(folder)
+        except Exception as exc:  # mostra o erro ao usuário em vez de falhar em silêncio
+            QMessageBox.warning(self.iface.mainWindow(), "Irrigis", str(exc))
+            return
+        QMessageBox.information(self.iface.mainWindow(), "Irrigis", "Gerados:\n" + "\n".join(files))
+
+    def make_layout(self):
+        win = self.iface.mainWindow()
+        title, ok = QInputDialog.getText(win, "Irrigis", "Título da prancha:")
+        if not ok or not title:
+            return
+        author, ok = QInputDialog.getText(win, "Irrigis", "Autor:")
+        if not ok:
+            return
+        paper, ok = QInputDialog.getItem(win, "Irrigis", "Folha:", list(PAPERS), 0, False)
+        if ok:
+            create_layout(self.iface, title, author, paper)
+
     def _find(self, kind):
-        found = QgsProject.instance().mapLayersByName(f"irrigis_{kind}")
+        found = QgsProject.instance().mapLayersByName(LAYERS[kind][1])
         return found[0] if found else None
 
     def draw(self, kind):

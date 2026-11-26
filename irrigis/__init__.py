@@ -1,3 +1,6 @@
+# -*- coding: utf-8 -*-
+
+
 def classFactory(iface):
-    from .irrigis import IrrigisPlugin
-    return IrrigisPlugin(iface)
+    from .plugin import IrriGIS
+    return IrriGIS(iface)

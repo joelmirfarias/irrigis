@@ -1,0 +1,247 @@
+# -*- coding: utf-8 -*-
+"""Camadas do IrriGIS: estrutura do GeoPackage, formulários, aliases e estilo."""
+from qgis.core import (QgsCategorizedSymbolRenderer, QgsDefaultValue, QgsEditorWidgetSetup,
+                       QgsField, QgsFieldConstraints, QgsFields, QgsLineSymbol, QgsMarkerSymbol,
+                       QgsFillSymbol, QgsProject, QgsRendererCategory, QgsSingleSymbolRenderer, QgsVectorFileWriter,
+                       QgsVectorLayer, QgsWkbTypes)
+from qgis.PyQt.QtCore import QVariant
+
+PAPEL = "irrigis/papel"
+
+TIPOS_NO = ["Entrada", "Válvula de setor", "Junção", "Passagem", "Ponta", "Registro", "Filtro", "Hidrante",
+            "Emissor", "Outro"]
+REDES = ["Adutora", "Principal", "Secundária", "Derivação", "Linha lateral"]
+EMISSORES = ["Gotejador", "Microaspersor", "Aspersor", "Outro"]
+MATERIAIS = ["PVC", "PEAD", "PEBD", "Aço galvanizado", "Outro"]
+ORIGEM_COTA = ["Digitada", "MDE"]
+
+# (nome técnico, tipo, alias, opções)  opções: lista = lista de valores; "ro" = somente leitura; "oculto"
+ESQUEMA = {
+    "nos": {
+        "titulo": "Nós", "geom": QgsWkbTypes.Point,
+        "campos": [
+            ("id", QVariant.String, "Identificador", "id"),
+            ("tipo", QVariant.String, "Tipo", TIPOS_NO),
+            ("nome", QVariant.String, "Nome", None),
+            ("diametro_mm", QVariant.Double, "Diâmetro (mm)", None),
+            ("vazao_lh", QVariant.Double, "Vazão (L/h)", None),
+            ("cota_m", QVariant.Double, "Cota (m)", None),
+            ("cota_origem", QVariant.String, "Origem da cota", ORIGEM_COTA),
+            ("setor", QVariant.Int, "Setor", "ro"),
+            ("obs", QVariant.String, "Observação", None),
+        ],
+    },
+    "trechos": {
+        "titulo": "Trechos", "geom": QgsWkbTypes.LineString,
+        "campos": [
+            ("id", QVariant.String, "Identificador", "id"),
+            ("rede", QVariant.String, "Rede", REDES),
+            ("ref_tubo", QVariant.String, "Código do tubo (catálogo da planilha)", None),
+            ("material", QVariant.String, "Material", MATERIAIS),
+            ("diametro_mm", QVariant.Double, "Diâmetro nominal (mm)", None),
+            ("pn", QVariant.String, "Classe de pressão (PN)", None),
+            ("vazao_lh", QVariant.Double, "Vazão própria do trecho (L/h)", None),
+            ("setor", QVariant.Int, "Setor", "ro"),
+            ("comprimento_m", QVariant.Double, "Comprimento (m)", "len"),
+            ("no_montante", QVariant.String, "Nó de montante", "ro"),
+            ("no_jusante", QVariant.String, "Nó de jusante", "ro"),
+            ("trecho_montante", QVariant.String, "Trecho de montante", "ro"),
+            ("nivel", QVariant.Int, "Nível a partir da entrada", "ro"),
+            ("ordem", QVariant.Int, "Ordem de cálculo", "ro"),
+            ("cota_montante_m", QVariant.Double, "Cota de montante (m)", "ro"),
+            ("cota_jusante_m", QVariant.Double, "Cota de jusante (m)", "ro"),
+            ("obs", QVariant.String, "Observação", None),
+        ],
+    },
+    "setores": {
+        "titulo": "Setores", "geom": QgsWkbTypes.MultiPolygon,
+        "campos": [
+            ("num_setor", QVariant.Int, "Número do setor", "num"),
+            ("nome", QVariant.String, "Nome", None),
+            ("vazao_m3h", QVariant.Double, "Vazão do setor (m³/h)", None),
+            ("pressao_mca", QVariant.Double, "Pressão de serviço (m.c.a.)", None),
+            ("area_ha", QVariant.Double, "Área (ha)", "area"),
+            ("obs", QVariant.String, "Observação", None),
+        ],
+    },
+    "talhoes": {
+        "titulo": "Talhões", "geom": QgsWkbTypes.MultiPolygon,
+        "campos": [
+            ("id", QVariant.String, "Identificador", "id"),
+            ("nome", QVariant.String, "Nome", None),
+            ("cultura", QVariant.String, "Cultura", None),
+            ("espac_linhas_m", QVariant.Double, "Espaçamento entre linhas (m)", None),
+            ("espac_plantas_m", QVariant.Double, "Espaçamento entre plantas (m)", None),
+            ("tipo_emissor", QVariant.String, "Tipo de emissor", EMISSORES),
+            ("espac_emissores_m", QVariant.Double, "Espaçamento entre emissores (m)", None),
+            ("vazao_nominal_lh", QVariant.Double, "Vazão nominal do emissor (L/h)", None),
+            ("pressao_servico_mca", QVariant.Double, "Pressão de serviço (m.c.a.)", None),
+            ("diametro_interno_mm", QVariant.Double, "Diâmetro interno da lateral (mm)", None),
+            ("coef_k", QVariant.Double, "Coeficiente k do emissor", None),
+            ("expoente_x", QVariant.Double, "Expoente x do emissor", None),
+            ("area_ha", QVariant.Double, "Área (ha)", "area"),
+            ("obs", QVariant.String, "Observação", None),
+        ],
+    },
+    "plantio": {
+        "titulo": "Linhas de plantio", "geom": QgsWkbTypes.LineString,
+        "campos": [
+            ("id", QVariant.String, "Identificador", "id"),
+            ("talhao", QVariant.String, "Talhão", "ro"),
+            ("cultura", QVariant.String, "Cultura", None),
+            ("espac_plantas_m", QVariant.Double, "Espaçamento entre plantas (m)", None),
+            ("espac_linhas_m", QVariant.Double, "Espaçamento entre linhas (m)", None),
+            ("comprimento_m", QVariant.Double, "Comprimento (m)", "len"),
+            ("obs", QVariant.String, "Observação", None),
+        ],
+    },
+}
+
+# ordem no painel: de cima para baixo
+ORDEM_CAMADAS = ["nos", "trechos", "plantio", "setores", "talhoes"]
+OBRIGATORIAS = ["nos", "trechos"]
+
+
+def _campos(chave):
+    f = QgsFields()
+    for nome, tipo, _alias, _op in ESQUEMA[chave]["campos"]:
+        f.append(QgsField(nome, tipo))
+    return f
+
+
+def criar_geopackage(caminho, crs):
+    """Cria o .gpkg com as três camadas vazias. Devolve mensagem de erro ou None."""
+    ctx = QgsProject.instance().transformContext()
+    primeira = True
+    for chave in ORDEM_CAMADAS:
+        opcoes = QgsVectorFileWriter.SaveVectorOptions()
+        opcoes.driverName = "GPKG"
+        opcoes.layerName = chave
+        opcoes.fileEncoding = "UTF-8"
+        opcoes.actionOnExistingFile = (QgsVectorFileWriter.CreateOrOverwriteFile if primeira
+                                       else QgsVectorFileWriter.CreateOrOverwriteLayer)
+        w = QgsVectorFileWriter.create(caminho, _campos(chave), ESQUEMA[chave]["geom"], crs, ctx, opcoes)
+        if w.hasError() != QgsVectorFileWriter.NoError:
+            return w.errorMessage()
+        del w
+        primeira = False
+    return None
+
+
+def _lista(valores):
+    return QgsEditorWidgetSetup("ValueMap", {"map": [{v: v} for v in valores]})
+
+
+def configurar_camada(camada, chave):
+    """Aliases, formulário, valores padrão e estilo."""
+    camada.setCustomProperty(PAPEL, chave)
+    for nome, _tipo, alias, op in ESQUEMA[chave]["campos"]:
+        i = camada.fields().indexOf(nome)
+        if i < 0:
+            continue
+        camada.setFieldAlias(i, alias)
+        if isinstance(op, list):
+            camada.setEditorWidgetSetup(i, _lista(op))
+        elif op == "ro":
+            camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("TextEdit", {}))
+            cfg = camada.editFormConfig()
+            cfg.setReadOnly(i, True)
+            camada.setEditFormConfig(cfg)
+        elif op in ("len", "area"):
+            # atualiza sozinho ao desenhar ou editar a geometria (sem arredondar)
+            expr = "$length" if op == "len" else "$area / 10000"
+            camada.setDefaultValueDefinition(i, QgsDefaultValue(expr, True))
+            cfg = camada.editFormConfig()
+            cfg.setReadOnly(i, True)
+            camada.setEditFormConfig(cfg)
+        elif op == "id":
+            camada.setDefaultValueDefinition(i, QgsDefaultValue("substr(uuid(), 2, 8)"))
+            cfg = camada.editFormConfig()
+            cfg.setReadOnly(i, True)
+            camada.setEditFormConfig(cfg)
+        elif op == "num":
+            camada.setDefaultValueDefinition(i, QgsDefaultValue('coalesce(maximum("num_setor"), 0) + 1'))
+            camada.setConstraintExpression(i, '"num_setor" >= 1', "O número do setor começa em 1.")
+            camada.setFieldConstraint(i, QgsFieldConstraints.ConstraintNotNull)
+            camada.setFieldConstraint(i, QgsFieldConstraints.ConstraintUnique)
+    if chave == "nos":
+        i = camada.fields().indexOf("cota_origem")
+        camada.setDefaultValueDefinition(i, QgsDefaultValue("'Digitada'"))
+    if chave == "trechos":
+        # repete a última rede, material e diâmetro escolhidos: menos cliques ao desenhar
+        cfg = camada.editFormConfig()
+        for nome in ("rede", "material", "diametro_mm", "pn", "ref_tubo"):
+            cfg.setReuseLastValue(camada.fields().indexOf(nome), True)
+        camada.setEditFormConfig(cfg)
+    _estilo(camada, chave)
+
+
+def _estilo(camada, chave):
+    if chave == "nos":
+        cores = {"Entrada": ("#d32f2f", "4.0", "square"), "Válvula de setor": ("#7b1fa2", "3.2", "diamond"),
+                 "Junção": ("#1565c0", "2.6", "circle"), "Ponta": ("#2e7d32", "2.2", "circle"),
+                 "Passagem": ("#607d8b", "1.8", "circle"), "Registro": ("#ef6c00", "2.8", "triangle"),
+                 "Outro": ("#9e9e9e", "2.2", "circle")}
+        cats = [QgsRendererCategory(k, QgsMarkerSymbol.createSimple(
+            {"color": c, "size": s, "name": n, "outline_color": "#ffffff"}), k) for k, (c, s, n) in cores.items()]
+        cats.append(QgsRendererCategory(None, QgsMarkerSymbol.createSimple(
+            {"color": "#000000", "size": "2.0", "outline_color": "#ffffff"}), "Sem tipo"))
+        camada.setRenderer(QgsCategorizedSymbolRenderer("tipo", cats))
+    elif chave == "trechos":
+        cores = {"Adutora": ("#c62828", "1.4"), "Principal": ("#1565c0", "1.0"),
+                 "Derivação": ("#00897b", "0.8"), "Linha lateral": ("#81c784", "0.4")}
+        cats = [QgsRendererCategory(k, QgsLineSymbol.createSimple({"line_color": c, "line_width": w}), k)
+                for k, (c, w) in cores.items()]
+        cats.append(QgsRendererCategory(None, QgsLineSymbol.createSimple(
+            {"line_color": "#757575", "line_width": "0.6", "line_style": "dash"}), "Sem rede"))
+        camada.setRenderer(QgsCategorizedSymbolRenderer("rede", cats))
+    elif chave == "plantio":
+        camada.setRenderer(QgsSingleSymbolRenderer(QgsLineSymbol.createSimple(
+            {"line_color": "#8d6e63", "line_width": "0.3", "line_style": "dot"})))
+    elif chave == "talhoes":
+        camada.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
+            {"color": "139,195,74,35", "outline_color": "#558b2f", "outline_width": "0.5"})))
+    else:
+        camada.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
+            {"color": "255,193,7,40", "outline_color": "#ff8f00", "outline_width": "0.6"})))
+
+
+def carregar(caminho):
+    """Abre as camadas do .gpkg no projeto, num grupo IrriGIS, já configuradas."""
+    proj = QgsProject.instance()
+    raiz = proj.layerTreeRoot()
+    grupo = raiz.findGroup("IrriGIS") or raiz.insertGroup(0, "IrriGIS")
+    camadas = {}
+    for chave in ORDEM_CAMADAS:
+        c = QgsVectorLayer(f"{caminho}|layername={chave}", ESQUEMA[chave]["titulo"], "ogr")
+        if not c.isValid():
+            if chave in OBRIGATORIAS:
+                return None, f"Não consegui abrir a camada {ESQUEMA[chave]['titulo']} em {caminho}."
+            continue
+        configurar_camada(c, chave)
+        try:
+            c.saveStyleToDatabase("IrriGIS", "Estilo e formulário do IrriGIS", True, "")
+        except Exception:
+            pass
+        proj.addMapLayer(c, False)
+        grupo.addLayer(c)
+        camadas[chave] = c
+    return camadas, None
+
+
+def achar(chave):
+    """Acha a camada do IrriGIS no projeto pelo papel gravado ou pelo nome da tabela no .gpkg."""
+    candidatas = []
+    for c in QgsProject.instance().mapLayers().values():
+        if not isinstance(c, QgsVectorLayer):
+            continue
+        if c.customProperty(PAPEL) == chave:
+            return c
+        titulo = ESQUEMA[chave]["titulo"]
+        if c.providerType() == "ogr" and (c.source().endswith(f"layername={chave}")
+                                          or c.source().endswith(f"layername={titulo}")):
+            candidatas.append(c)
+    if candidatas:
+        configurar_camada(candidatas[0], chave)
+        return candidatas[0]
+    return None

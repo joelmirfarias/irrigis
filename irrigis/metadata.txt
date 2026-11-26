@@ -1,16 +1,16 @@
 [general]
-name=Irrigis
+name=IrriGIS
 qgisMinimumVersion=3.22
-description=Desenho de rede e plantio, atributos, exportação CSV para planilha e folha ABNT (TCC).
-version=0.3.0
+description=Desenho de rede de irrigação, talhões e plantio no QGIS, rede ligada (montante e jusante), exportação CSV para planilha e folha ABNT.
+version=0.4.0
 author=Joelmir Farias
 email=
-about=Desenha rede de irrigação e linhas de plantio no QGIS, registra atributos, exporta CSV para dimensionamento em planilha e plota em folha ABNT. Não realiza cálculo hidráulico.
+about=Desenha a rede de irrigação, os setores, os talhões e as linhas de plantio no QGIS, com formulários prontos. Liga as pontas dos trechos e orienta a rede da entrada para as pontas, mede comprimentos e áreas, lê a cota de um MDE, exporta tudo em CSV para o dimensionamento em planilha e monta a prancha em folha ABNT. Não realiza cálculo hidráulico.
 tracker=
 repository=
 tags=irrigação, rede, desenho, atributos
 homepage=
 category=Plugins
-icon=
+icon=icone.svg
 experimental=True
 deprecated=False

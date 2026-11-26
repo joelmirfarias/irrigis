@@ -1,0 +1,199 @@
+# -*- coding: utf-8 -*-
+"""Topologia da rede desenhada: liga as pontas dos trechos e orienta cada trecho
+de montante para jusante a partir do nó de entrada.
+
+Python puro (sem QGIS), para poder ser testado fora do QGIS.
+Técnica genérica de SIG: agrupar pontas próximas e percorrer o grafo em largura.
+Nenhum cálculo hidráulico é feito aqui.
+"""
+from collections import deque
+from dataclasses import dataclass, field
+import math
+
+TIPO_ENTRADA = "Entrada"
+TIPO_PONTA = "Ponta"
+TIPO_JUNCAO = "Junção"
+TIPO_PASSAGEM = "Passagem"
+
+
+@dataclass
+class No:
+    id: str
+    x: float
+    y: float
+    tipo: str = ""          # vazio = o plugin preenche
+    novo: bool = False      # criado pelo plugin nesta ligação
+
+
+@dataclass
+class Trecho:
+    id: str
+    inicio: tuple            # (x, y) do primeiro vértice desenhado
+    fim: tuple               # (x, y) do último vértice desenhado
+    vertices: list = field(default_factory=list)  # vértices internos (para achar ponta encostada no meio)
+
+
+@dataclass
+class TrechoLigado:
+    id: str
+    no_montante: str = None
+    no_jusante: str = None
+    trecho_montante: str = None
+    nivel: int = None        # número de trechos entre a entrada e este trecho (1 = sai da entrada)
+    invertido: bool = False  # desenhado de jusante para montante
+    ordem: int = None        # posição na lista de exportação (pontas primeiro, entrada por último)
+
+
+@dataclass
+class Resultado:
+    nos: dict                 # id -> No (inclui os novos)
+    trechos: dict             # id -> TrechoLigado
+    avisos: list
+
+
+def _dist(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def _dist_ponto_segmento(p, a, b):
+    ax, ay = a
+    bx, by = b
+    dx, dy = bx - ax, by - ay
+    L2 = dx * dx + dy * dy
+    if L2 == 0:
+        return _dist(p, a)
+    t = max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L2))
+    return _dist(p, (ax + t * dx, ay + t * dy))
+
+
+def ligar(nos, trechos, tolerancia, gerar_id):
+    """Liga a rede.
+
+    nos: lista de No já desenhados (pelo menos um com tipo Entrada).
+    trechos: lista de Trecho.
+    tolerancia: distância máxima (unidades do mapa) para considerar duas pontas no mesmo lugar.
+    gerar_id: função sem argumentos que devolve um id novo para nó criado.
+    """
+    avisos = []
+    todos = {n.id: n for n in nos}
+    lista = list(nos)
+
+    def no_em(p):
+        melhor, dmin = None, None
+        for n in lista:
+            d = _dist(p, (n.x, n.y))
+            if d <= tolerancia and (dmin is None or d < dmin):
+                melhor, dmin = n, d
+        if melhor is None:
+            melhor = No(gerar_id(), p[0], p[1], "", True)
+            lista.append(melhor)
+            todos[melhor.id] = melhor
+        return melhor
+
+    pontas = {}
+    for t in trechos:
+        a = no_em(t.inicio)
+        b = no_em(t.fim)
+        if a.id == b.id:
+            avisos.append(f"Trecho {t.id}: começa e termina no mesmo nó (trecho muito curto ou fechado). Ficou fora da rede.")
+            continue
+        pontas[t.id] = (a.id, b.id)
+
+    # ponta encostada no meio de outro trecho: não dividimos sozinhos, só avisamos
+    for t in trechos:
+        if t.id not in pontas:
+            continue
+        caminho = [t.inicio] + list(t.vertices) + [t.fim]
+        for n in lista:
+            if n.id in pontas[t.id]:
+                continue
+            p = (n.x, n.y)
+            if _dist(p, t.inicio) <= tolerancia or _dist(p, t.fim) <= tolerancia:
+                continue
+            for i in range(len(caminho) - 1):
+                if _dist_ponto_segmento(p, caminho[i], caminho[i + 1]) <= tolerancia:
+                    avisos.append(f"Nó {n.id} encosta no meio do trecho {t.id}. Divida o trecho nesse ponto para ligar a rede.")
+                    break
+
+    adj = {}
+    for tid, (a, b) in pontas.items():
+        adj.setdefault(a, []).append((tid, b))
+        adj.setdefault(b, []).append((tid, a))
+
+    entradas = [n for n in lista if n.tipo == TIPO_ENTRADA]
+    if not entradas:
+        avisos.append("Nenhum nó do tipo Entrada. Marque o nó da bomba ou da captação como Entrada.")
+    elif len(entradas) > 1:
+        avisos.append("Há mais de um nó do tipo Entrada; a rede foi orientada a partir de cada um, nesta ordem: "
+                      + ", ".join(e.id for e in entradas) + ".")
+
+    ligados = {tid: TrechoLigado(tid) for tid in pontas}
+    visitado_no = {}
+    visitado_trecho = set()
+    for e in entradas:
+        if e.id in visitado_no:
+            avisos.append(f"Entrada {e.id} já está ligada a outra entrada pela rede.")
+            continue
+        visitado_no[e.id] = 0
+        fila = deque([(e.id, None)])
+        while fila:
+            nid, tid_chegada = fila.popleft()
+            for tid, viz in adj.get(nid, []):
+                if tid in visitado_trecho:
+                    continue
+                visitado_trecho.add(tid)
+                if viz in visitado_no:
+                    avisos.append(f"Trecho {tid} fecha um anel (malha). A planilha não resolve anéis; "
+                                  "ele foi orientado mas fica sem jusante própria.")
+                tl = ligados[tid]
+                tl.no_montante, tl.no_jusante = nid, viz
+                tl.trecho_montante = tid_chegada
+                tl.nivel = visitado_no[nid] + 1
+                tl.invertido = pontas[tid][0] != nid
+                if viz not in visitado_no:
+                    visitado_no[viz] = tl.nivel
+                    fila.append((viz, tid))
+
+    for tid in pontas:
+        if tid not in visitado_trecho:
+            avisos.append(f"Trecho {tid} não está ligado à entrada.")
+
+    # tipo dos nós sem tipo escolhido: nunca sobrescreve o que o usuário escolheu
+    for n in lista:
+        if n.tipo:
+            continue
+        grau = len(adj.get(n.id, []))
+        if grau == 1:
+            n.tipo = TIPO_PONTA
+        elif grau == 2:
+            n.tipo = TIPO_PASSAGEM
+        elif grau >= 3:
+            n.tipo = TIPO_JUNCAO
+
+    for n in lista:
+        if not n.novo and n.id not in adj:
+            avisos.append(f"Nó {n.id} não toca nenhum trecho.")
+
+    # ordem de exportação: cada trecho aparece antes do trecho de montante dele
+    # (pontas primeiro), o que facilita somar a vazão acumulada na planilha
+    filhos = {}
+    for tl in ligados.values():
+        if tl.no_montante is not None:
+            filhos.setdefault(tl.trecho_montante, []).append(tl.id)
+    contador = [0]
+
+    def pos_ordem(raiz):
+        pilha = [(raiz, False)]
+        while pilha:
+            tid, pronto = pilha.pop()
+            if pronto:
+                if tid is not None:
+                    contador[0] += 1
+                    ligados[tid].ordem = contador[0]
+                continue
+            pilha.append((tid, True))
+            for f in reversed(sorted(filhos.get(tid, []))):
+                pilha.append((f, False))
+
+    pos_ordem(None)
+    return Resultado(todos, ligados, avisos)

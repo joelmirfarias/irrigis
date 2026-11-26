@@ -1,0 +1,67 @@
+import os, sys, shutil
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from qgis.core import *
+from qgis.PyQt.QtWidgets import QMessageBox
+app = QgsApplication([], True); app.initQgis()
+from osgeo import gdal, osr
+import numpy as np
+
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_saida"); shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
+# MDE: cota = 100 - x/50 (cai 1 m a cada 50 m)
+ds = gdal.GetDriverByName("GTiff").Create(f"{out}/mde.tif", 40, 40, 1, gdal.GDT_Float32)
+ds.SetGeoTransform((-50, 10, 0, 300, 0, -10))
+s = osr.SpatialReference(); s.ImportFromEPSG(31985); ds.SetProjection(s.ExportToWkt())
+xs = -50 + 10*np.arange(40) + 5
+ds.GetRasterBand(1).WriteArray(np.tile(100 - xs/50, (40, 1)).astype("float32")); ds = None
+mde = QgsRasterLayer(f"{out}/mde.tif", "MDE"); QgsProject.instance().addMapLayer(mde)
+QgsProject.instance().setCrs(QgsCoordinateReferenceSystem("EPSG:31985"))
+
+from irrigis import camadas, plugin
+gp = f"{out}/rede.gpkg"
+assert camadas.criar_geopackage(gp, QgsCoordinateReferenceSystem("EPSG:31985")) is None
+c, err = camadas.carregar(gp); assert err is None, err
+
+def add(l, geom, **at):
+    f = QgsFeature(l.fields()); f.setGeometry(geom)
+    for k, v in at.items(): f[k] = v
+    assert l.dataProvider().addFeatures([f])[0]
+P = lambda x, y: QgsPointXY(x, y)
+add(c["nos"], QgsGeometry.fromPointXY(P(0, 0)), id="E0000001", tipo="Entrada")
+add(c["nos"], QgsGeometry.fromPointXY(P(50, 0)), id="D1", tipo="Válvula de setor", cota_m=99.5, cota_origem="Digitada")
+add(c["trechos"], QgsGeometry.fromPolylineXY([P(0, 0), P(50, 0)]), id="T1", rede="Adutora", material="PVC", diametro_mm=75.0, pn="PN40")
+add(c["trechos"], QgsGeometry.fromPolylineXY([P(130, 0), P(90, 0), P(50.2, 0)]), id="T2", rede="Adutora", material="PVC", diametro_mm=75.0)
+add(c["trechos"], QgsGeometry.fromPolylineXY([P(50, 0), P(50, 30)]), rede="Derivação")
+add(c["trechos"], QgsGeometry.fromPolylineXY([P(130, 0), P(130, 30)]), rede="Derivação")
+add(c["setores"], QgsGeometry.fromMultiPolygonXY([[[P(40, 10), P(60, 10), P(60, 40), P(40, 40), P(40, 10)]]]), num_setor=1, vazao_m3h=12.06, pressao_mca=30.0)
+add(c["setores"], QgsGeometry.fromMultiPolygonXY([[[P(120, 10), P(140, 10), P(140, 40), P(120, 40), P(120, 10)]]]), num_setor=2, vazao_m3h=20.10)
+
+add(c["talhoes"], QgsGeometry.fromMultiPolygonXY([[[P(30, 5), P(150, 5), P(150, 50), P(30, 50), P(30, 5)]]]), id="TL1", cultura="Café", espac_linhas_m=3.5)
+add(c["plantio"], QgsGeometry.fromPolylineXY([P(35, 20), P(145, 20)]), id="L1", cultura="Café")
+
+class Bar:
+    def pushMessage(self, *a, **k): print("MSG:", a[1])
+class Canvas:
+    def extent(self): return QgsRectangle(-10, -10, 160, 60)
+class Iface:
+    def mainWindow(self): return None
+    def mapCanvas(self): return Canvas()
+    def openLayoutDesigner(self, l): print("FOLHA:", l.name(), len(l.items()), "itens")
+    def messageBar(self): return Bar()
+pl = plugin.IrriGIS(Iface())
+pl._pedir_opcoes = lambda: (0.5, mde)
+QMessageBox.exec_ = lambda self: print("CAIXA:", self.text(), "\n", self.detailedText())
+QMessageBox.warning = staticmethod(lambda *a: print("AVISO:", a[2]))
+pl.ligar_rede()
+from qgis.PyQt.QtWidgets import QFileDialog
+QFileDialog.getExistingDirectory = staticmethod(lambda *a: out)
+pl.exportar_csv()
+for n in ("trechos", "nos", "setores", "talhoes", "plantio"):
+    print(open(f"{out}/irrigis_{n}.csv", encoding="utf-8-sig").read())
+# reabrir o gpkg sem o projeto: formulário/estilo voltam?
+l2 = QgsVectorLayer(f"{gp}|layername=trechos", "x", "ogr")
+print("alias reaberto:", l2.attributeAlias(l2.fields().indexOf("comprimento_m")))
+pl.ligar_rede(); print("nós após 2ª ligação:", c["nos"].featureCount())
+from irrigis.layout import create_layout
+create_layout(Iface(), "Rede de teste", "Joelmir", "A3")
+app.exitQgis()

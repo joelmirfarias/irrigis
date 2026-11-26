@@ -3,7 +3,7 @@
 import os
 import uuid
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDistanceArea,
+from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDistanceArea,
                        QgsFeature, QgsGeometry, QgsMapLayerProxyModel, QgsPointXY,
                        QgsProject, QgsSettings, QgsSpatialIndex)
 from qgis.gui import QgsMapLayerComboBox, QgsProjectionSelectionDialog
@@ -102,22 +102,38 @@ class IrriGIS:
 
     # ------------------------------------------------------------------ interface
     def initGui(self):
-        icone = QIcon(os.path.join(os.path.dirname(__file__), "icone.svg"))
+        pasta = os.path.join(os.path.dirname(__file__), "icones")
+
+        def proprio(nome):
+            return QIcon(os.path.join(pasta, nome))
+
+        def do_qgis(nome):
+            return QgsApplication.getThemeIcon(nome)
+
         self.barra = self.iface.addToolBar("IrriGIS")
         self.barra.setObjectName("IrriGIS")
-        for texto, dica, funcao, na_barra in (
-            ("Novo projeto", "Criar o arquivo .gpkg com as camadas do IrriGIS", self.novo_projeto, True),
-            ("Abrir projeto", "Abrir um .gpkg do IrriGIS já existente", self.abrir_projeto, True),
+        for texto, dica, funcao, icone, na_barra in (
+            ("Novo projeto", "Criar o arquivo .gpkg com as camadas do IrriGIS", self.novo_projeto,
+             proprio("novo.svg"), True),
+            ("Abrir projeto", "Abrir um .gpkg do IrriGIS já existente", self.abrir_projeto,
+             proprio("abrir.svg"), True),
             ("Ligar rede", "Ligar as pontas dos trechos, orientar a rede a partir da entrada, "
-                           "medir comprimentos e áreas e ler as cotas do MDE", self.ligar_rede, True),
-            ("Exportar CSV", "Exportar os dados em CSV para a planilha de cálculo", self.exportar_csv, True),
-            ("Folha ABNT", "Montar a prancha do desenho em folha no padrão ABNT", self.folha_abnt, True),
-            ("Desenhar trecho", "Ativar a camada Trechos e a ferramenta de desenho", lambda: self.desenhar("trechos"), False),
-            ("Desenhar nó", "Ativar a camada Nós e a ferramenta de desenho", lambda: self.desenhar("nos"), False),
-            ("Desenhar setor", "Ativar a camada Setores e a ferramenta de desenho", lambda: self.desenhar("setores"), False),
-            ("Desenhar talhão", "Ativar a camada Talhões e a ferramenta de desenho", lambda: self.desenhar("talhoes"), False),
+                           "medir comprimentos e áreas e ler as cotas do MDE", self.ligar_rede,
+             proprio("ligar.svg"), True),
+            ("Exportar CSV", "Exportar os dados em CSV para a planilha de cálculo", self.exportar_csv,
+             proprio("exportar.svg"), True),
+            ("Folha ABNT", "Montar a prancha do desenho em folha no padrão ABNT", self.folha_abnt,
+             proprio("folha.svg"), True),
+            ("Desenhar trecho", "Ativar a camada Trechos e a ferramenta de desenho",
+             lambda: self.desenhar("trechos"), do_qgis("/mActionCaptureLine.svg"), False),
+            ("Desenhar nó", "Ativar a camada Nós e a ferramenta de desenho",
+             lambda: self.desenhar("nos"), do_qgis("/mActionCapturePoint.svg"), False),
+            ("Desenhar setor", "Ativar a camada Setores e a ferramenta de desenho",
+             lambda: self.desenhar("setores"), do_qgis("/mActionCapturePolygon.svg"), False),
+            ("Desenhar talhão", "Ativar a camada Talhões e a ferramenta de desenho",
+             lambda: self.desenhar("talhoes"), do_qgis("/mActionCapturePolygon.svg"), False),
             ("Desenhar linha de plantio", "Ativar a camada Linhas de plantio e a ferramenta de desenho",
-             lambda: self.desenhar("plantio"), False),
+             lambda: self.desenhar("plantio"), do_qgis("/mActionCaptureLine.svg"), False),
         ):
             a = QAction(icone, texto, self.iface.mainWindow())
             a.setToolTip(dica)

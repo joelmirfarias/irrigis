@@ -16,6 +16,8 @@ REDES = ["Adutora", "Principal", "Secundária", "Derivação", "Linha lateral"]
 EMISSORES = ["Gotejador", "Microaspersor", "Aspersor", "Outro"]
 MATERIAIS = ["PVC", "PEAD", "PEBD", "Aço galvanizado", "Outro"]
 ORIGEM_COTA = ["Digitada", "MDE"]
+ORIGEM_NO = ["Desenhado", "Gerado"]
+SEM_CONEXAO = "Sem conexão"
 
 # estilo: tipo de nó -> (cor, tamanho, símbolo); rede -> (cor, espessura). Têm de cobrir TIPOS_NO e REDES
 # (tests/test_estilos.py confere), senão o valor cai em "Sem tipo"/"Sem rede".
@@ -41,6 +43,8 @@ ESQUEMA = {
             ("cota_m", QVariant.Double, "Cota (m)", None),
             ("cota_origem", QVariant.String, "Origem da cota", ORIGEM_COTA),
             ("setor", QVariant.Int, "Setor", "ro"),
+            ("origem", QVariant.String, "Origem", ORIGEM_NO),
+            ("conexoes", QVariant.Int, "Trechos ligados", "ro"),
             ("obs", QVariant.String, "Observação", None),
         ],
     },
@@ -145,6 +149,7 @@ def _lista(valores):
 def configurar_camada(camada, chave):
     """Aliases, formulário, valores padrão e estilo."""
     camada.setCustomProperty(PAPEL, chave)
+    garantir_campos(camada, chave)
     # campos de versões antigas que saíram do esquema (ex.: espaçamentos na linha de plantio,
     # que agora ficam só no talhão) somem do formulário; os dados continuam no .gpkg
     conhecidos = {nome for nome, _t, _a, _o in ESQUEMA[chave]["campos"]} | {"fid"}
@@ -183,6 +188,9 @@ def configurar_camada(camada, chave):
     if chave == "nos":
         i = camada.fields().indexOf("cota_origem")
         camada.setDefaultValueDefinition(i, QgsDefaultValue("'Digitada'"))
+        i = camada.fields().indexOf("origem")
+        if i >= 0:  # o que o usuário desenha é "Desenhado"; o plugin grava "Gerado" nos nós que cria
+            camada.setDefaultValueDefinition(i, QgsDefaultValue("'Desenhado'"))
     if chave == "trechos":
         # repete a última rede, material e diâmetro escolhidos: menos cliques ao desenhar
         cfg = camada.editFormConfig()
@@ -192,6 +200,13 @@ def configurar_camada(camada, chave):
     _estilo(camada, chave)
 
 
+def garantir_campos(camada, chave):
+    """Projetos de versões antigas: acrescenta ao .gpkg os campos novos do esquema (sem apagar nada)."""
+    faltam = [QgsField(n, t) for n, t, _a, _o in ESQUEMA[chave]["campos"] if camada.fields().indexOf(n) < 0]
+    if faltam and camada.dataProvider().addAttributes(faltam):
+        camada.updateFields()
+
+
 def _estilo(camada, chave):
     if chave == "nos":
         cores = CORES_NO
@@ -199,7 +214,11 @@ def _estilo(camada, chave):
             {"color": c, "size": s, "name": n, "outline_color": "#ffffff"}), k) for k, (c, s, n) in cores.items()]
         cats.append(QgsRendererCategory(None, QgsMarkerSymbol.createSimple(
             {"color": "#000000", "size": "2.0", "outline_color": "#ffffff"}), "Sem tipo"))
-        camada.setRenderer(QgsCategorizedSymbolRenderer("tipo", cats))
+        cats.insert(0, QgsRendererCategory(SEM_CONEXAO, QgsMarkerSymbol.createSimple(
+            {"color": "255,255,255,0", "size": "4.0", "outline_color": "#d50000", "outline_width": "0.8"}),
+            "Sem conexão"))
+        camada.setRenderer(QgsCategorizedSymbolRenderer(
+            "CASE WHEN \"conexoes\" = 0 THEN '%s' ELSE \"tipo\" END" % SEM_CONEXAO, cats))
     elif chave == "trechos":
         cores = CORES_REDE
         cats = [QgsRendererCategory(k, QgsLineSymbol.createSimple({"line_color": c, "line_width": w}), k)

@@ -554,6 +554,8 @@ class IrriGIS:
             for parte in partes[1:]:
                 nf = QgsFeature(campos)
                 nf.setAttributes(f.attributes())
+                if "fid" in campos.names():
+                    nf["fid"] = None  # o GeoPackage numera sozinho; repetir o fid da derivação faz a gravação falhar
                 nf["id"] = _novo_id()
                 for k in ("no_montante", "no_jusante", "trecho_montante", "nivel", "ordem",
                           "cota_montante_m", "cota_jusante_m"):
@@ -567,8 +569,10 @@ class IrriGIS:
             nf["obs"] = f"Gerada da linha de plantio {pid}"
             nf.setGeometry(QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in vertices]))
             novos.append(nf)
-        ok &= ltre.dataProvider().changeGeometryValues(mudar_geom) if mudar_geom else True
+        # primeiro grava as partes novas; só se deu certo encurta a derivação (nunca fica só a 1ª parte)
         ok &= ltre.dataProvider().addFeatures(novos)[0] if novos else True
+        if ok and mudar_geom:
+            ok &= ltre.dataProvider().changeGeometryValues(mudar_geom)
         ltre.reload()
         ltre.triggerRepaint()
         if not ok:

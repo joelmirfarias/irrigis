@@ -37,7 +37,7 @@ add(c["setores"], QgsGeometry.fromMultiPolygonXY([[[P(40, 10), P(60, 10), P(60, 
 add(c["setores"], QgsGeometry.fromMultiPolygonXY([[[P(120, 10), P(140, 10), P(140, 40), P(120, 40), P(120, 10)]]]), num_setor=2, vazao_m3h=20.10)
 
 add(c["talhoes"], QgsGeometry.fromMultiPolygonXY([[[P(30, 5), P(150, 5), P(150, 50), P(30, 50), P(30, 5)]]]), id="TL1", cultura="Café", espac_linhas_m=3.5)
-add(c["plantio"], QgsGeometry.fromPolylineXY([P(35, 20), P(145, 20)]), id="L1", cultura="Café")
+add(c["plantio"], QgsGeometry.fromPolylineXY([P(35, 20), P(145, 20)]), id="L1")
 
 class Bar:
     def pushMessage(self, *a, **k): print("MSG:", a[1])
@@ -52,6 +52,9 @@ pl = plugin.IrriGIS(Iface())
 pl._pedir_opcoes = lambda: (0.5, mde)
 QMessageBox.exec_ = lambda self: print("CAIXA:", self.text(), "\n", self.detailedText())
 QMessageBox.warning = staticmethod(lambda *a: print("AVISO:", a[2]))
+QMessageBox.information = staticmethod(lambda *a: print("INFO:", a[2]))
+QMessageBox.critical = staticmethod(lambda *a: print("ERRO:", a[2]))
+QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Yes)
 pl.ligar_rede()
 from qgis.PyQt.QtWidgets import QFileDialog
 QFileDialog.getExistingDirectory = staticmethod(lambda *a: out)
@@ -66,8 +69,15 @@ pl.ligar_rede(); print("nós após 2ª ligação:", c["nos"].featureCount())
 pl._pedir_laterais = lambda: (30.0, 0.5)
 n0 = c["trechos"].featureCount(); pl.gerar_laterais(); c["trechos"].reload()
 print("trechos antes/depois de gerar laterais:", n0, c["trechos"].featureCount())
+# 2 laterais (a linha cruza a derivação) + 1 pedaço novo da derivação dividida
+assert c["trechos"].featureCount() == n0 + 3, "Gerar laterais não gravou as laterais e a divisão"
+n1 = c["trechos"].featureCount()
 pl.gerar_laterais(); c["trechos"].reload()
 print("trechos após repetir (não deve criar laterais de novo):", c["trechos"].featureCount())
+assert c["trechos"].featureCount() == n1
+# linha de plantio não tem mais cultura nem espaçamentos: vêm do talhão no CSV
+linha = open(f"{out}/irrigis_plantio.csv", encoding="utf-8-sig").read().splitlines()[1]
+assert linha.startswith("L1;TL1;Café;3,5;"), linha
 from irrigis.layout import create_layout
 create_layout(Iface(), "Rede de teste", "Joelmir", "A3")
 app.exitQgis()

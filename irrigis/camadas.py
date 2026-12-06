@@ -101,9 +101,6 @@ ESQUEMA = {
         "campos": [
             ("id", QVariant.String, "Identificador", "id"),
             ("talhao", QVariant.String, "Talhão", "ro"),
-            ("cultura", QVariant.String, "Cultura", None),
-            ("espac_plantas_m", QVariant.Double, "Espaçamento entre plantas (m)", None),
-            ("espac_linhas_m", QVariant.Double, "Espaçamento entre linhas (m)", None),
             ("comprimento_m", QVariant.Double, "Comprimento (m)", "len"),
             ("obs", QVariant.String, "Observação", None),
         ],
@@ -148,6 +145,12 @@ def _lista(valores):
 def configurar_camada(camada, chave):
     """Aliases, formulário, valores padrão e estilo."""
     camada.setCustomProperty(PAPEL, chave)
+    # campos de versões antigas que saíram do esquema (ex.: espaçamentos na linha de plantio,
+    # que agora ficam só no talhão) somem do formulário; os dados continuam no .gpkg
+    conhecidos = {nome for nome, _t, _a, _o in ESQUEMA[chave]["campos"]} | {"fid"}
+    for i, f in enumerate(camada.fields()):
+        if f.name() not in conhecidos:
+            camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Hidden", {}))
     for nome, _tipo, alias, op in ESQUEMA[chave]["campos"]:
         i = camada.fields().indexOf(nome)
         if i < 0:

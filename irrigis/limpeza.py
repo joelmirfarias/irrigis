@@ -5,7 +5,7 @@ Regras (Joelmir, 06/12/2026):
 - Nó gerado pelo plugin com exatamente dois trechos ligados, da mesma rede e com o mesmo
   material, diâmetro, PN e código do tubo, não representa nada no campo: o nó sai e os dois
   trechos viram um só. Diâmetro ou material diferente é redução: o nó fica.
-- Nó sem nenhum trecho fica "sem conexão". O gerado pode ser apagado (o plugin pergunta);
+- Nó sem nenhuma ponta de trecho fica "sem conexão", mesmo que uma linha passe por cima dele. O gerado pode ser apagado (o plugin pergunta);
   o desenhado à mão só recebe aviso.
 """
 import math
@@ -94,10 +94,9 @@ def limpar(nos, trechos, tol):
 
     for n in nos:
         p = (n.x, n.y)
+        # só conta ponta de trecho: nó que fica no meio de uma linha, sem nenhuma ponta ali
+        # (ex.: ponta antiga de uma lateral que foi esticada), não liga nada e está sem conexão
         k = len(pontas_em(n))
-        if k == 0 and any(any(_dist_seg(p, v[i], v[i + 1]) <= tol for i in range(len(v) - 1))
-                          for v in geo.values()):
-            k = 1  # encostado no meio de um trecho: não está solto (Ligar rede já avisa)
         r.conexoes[n.id] = k
         if k == 0:
             (r.soltos_gerados if n.gerado else r.soltos_desenhados).append(n.id)

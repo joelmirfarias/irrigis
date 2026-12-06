@@ -36,3 +36,12 @@ def test_lateral_no_meio_segura_o_no_e_soltos():
     r = limpar(nos, trechos, 0.1)
     assert r.unir == []
     assert r.soltos_gerados == ["g"] and r.soltos_desenhados == ["d"]
+
+
+def test_no_no_meio_da_linha_sem_ponta_esta_sem_conexao():
+    # ponta antiga de uma lateral que foi esticada: a linha passa por cima, mas nada termina ali
+    nos = [NoInfo("velho", 50, 0, True), NoInfo("mao", 70, 0, False)]
+    trechos = {"L1": ([(0, 0), (100, 0)], ("Linha lateral", "PEBD", 16.0, None, None))}
+    r = limpar(nos, trechos, 0.5)
+    assert r.soltos_gerados == ["velho"] and r.soltos_desenhados == ["mao"]
+    assert r.conexoes == {"velho": 0, "mao": 0}

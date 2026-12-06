@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Camadas do IrriGIS: estrutura do GeoPackage, formulários, aliases e estilo."""
+import os
+
 from qgis.core import (QgsCategorizedSymbolRenderer, QgsDefaultValue, QgsEditorWidgetSetup,
                        QgsField, QgsFieldConstraints, QgsFields, QgsLineSymbol, QgsMarkerSymbol,
                        QgsFillSymbol, QgsProject, QgsRendererCategory, QgsSingleSymbolRenderer, QgsVectorFileWriter,
@@ -14,6 +16,17 @@ REDES = ["Adutora", "Principal", "Secundária", "Derivação", "Linha lateral"]
 EMISSORES = ["Gotejador", "Microaspersor", "Aspersor", "Outro"]
 MATERIAIS = ["PVC", "PEAD", "PEBD", "Aço galvanizado", "Outro"]
 ORIGEM_COTA = ["Digitada", "MDE"]
+
+# estilo: tipo de nó -> (cor, tamanho, símbolo); rede -> (cor, espessura). Têm de cobrir TIPOS_NO e REDES
+# (tests/test_estilos.py confere), senão o valor cai em "Sem tipo"/"Sem rede".
+CORES_NO = {"Entrada": ("#d32f2f", "4.0", "square"), "Válvula de setor": ("#7b1fa2", "3.2", "diamond"),
+            "Junção": ("#1565c0", "2.6", "circle"), "Ponta": ("#2e7d32", "2.2", "circle"),
+            "Passagem": ("#607d8b", "1.8", "circle"), "Registro": ("#ef6c00", "2.8", "triangle"),
+            "Filtro": ("#00838f", "2.8", "pentagon"), "Hidrante": ("#ad1457", "2.8", "star"),
+            "Emissor": ("#43a047", "2.0", "circle"), "Outro": ("#9e9e9e", "2.2", "circle")}
+CORES_REDE = {"Adutora": ("#c62828", "1.4"), "Principal": ("#1565c0", "1.0"),
+              "Secundária": ("#6a1b9a", "0.9"), "Derivação": ("#00897b", "0.8"),
+              "Linha lateral": ("#81c784", "0.4")}
 
 # (nome técnico, tipo, alias, opções)  opções: lista = lista de valores; "ro" = somente leitura; "oculto"
 ESQUEMA = {
@@ -110,7 +123,7 @@ def _campos(chave):
 
 
 def criar_geopackage(caminho, crs):
-    """Cria o .gpkg com as três camadas vazias. Devolve mensagem de erro ou None."""
+    """Cria o .gpkg com as cinco camadas vazias. Devolve mensagem de erro ou None."""
     ctx = QgsProject.instance().transformContext()
     primeira = True
     for chave in ORDEM_CAMADAS:
@@ -178,18 +191,14 @@ def configurar_camada(camada, chave):
 
 def _estilo(camada, chave):
     if chave == "nos":
-        cores = {"Entrada": ("#d32f2f", "4.0", "square"), "Válvula de setor": ("#7b1fa2", "3.2", "diamond"),
-                 "Junção": ("#1565c0", "2.6", "circle"), "Ponta": ("#2e7d32", "2.2", "circle"),
-                 "Passagem": ("#607d8b", "1.8", "circle"), "Registro": ("#ef6c00", "2.8", "triangle"),
-                 "Outro": ("#9e9e9e", "2.2", "circle")}
+        cores = CORES_NO
         cats = [QgsRendererCategory(k, QgsMarkerSymbol.createSimple(
             {"color": c, "size": s, "name": n, "outline_color": "#ffffff"}), k) for k, (c, s, n) in cores.items()]
         cats.append(QgsRendererCategory(None, QgsMarkerSymbol.createSimple(
             {"color": "#000000", "size": "2.0", "outline_color": "#ffffff"}), "Sem tipo"))
         camada.setRenderer(QgsCategorizedSymbolRenderer("tipo", cats))
     elif chave == "trechos":
-        cores = {"Adutora": ("#c62828", "1.4"), "Principal": ("#1565c0", "1.0"),
-                 "Derivação": ("#00897b", "0.8"), "Linha lateral": ("#81c784", "0.4")}
+        cores = CORES_REDE
         cats = [QgsRendererCategory(k, QgsLineSymbol.createSimple({"line_color": c, "line_width": w}), k)
                 for k, (c, w) in cores.items()]
         cats.append(QgsRendererCategory(None, QgsLineSymbol.createSimple(
@@ -206,6 +215,18 @@ def _estilo(camada, chave):
             {"color": "255,193,7,40", "outline_color": "#ff8f00", "outline_width": "0.6"})))
 
 
+def _ja_aberta(proj, caminho, chave):
+    """Camada deste .gpkg e desta tabela que já está no projeto, ou None."""
+    alvo = os.path.normcase(os.path.abspath(caminho))
+    for c in proj.mapLayers().values():
+        if not isinstance(c, QgsVectorLayer) or c.providerType() != "ogr":
+            continue
+        fonte, _, resto = c.source().partition("|")
+        if os.path.normcase(os.path.abspath(fonte)) == alvo and resto.endswith(f"layername={chave}"):
+            return c
+    return None
+
+
 def carregar(caminho):
     """Abre as camadas do .gpkg no projeto, num grupo IrriGIS, já configuradas."""
     proj = QgsProject.instance()
@@ -213,6 +234,11 @@ def carregar(caminho):
     grupo = raiz.findGroup("IrriGIS") or raiz.insertGroup(0, "IrriGIS")
     camadas = {}
     for chave in ORDEM_CAMADAS:
+        ja = _ja_aberta(proj, caminho, chave)
+        if ja is not None:  # abrir o mesmo .gpkg de novo não duplica a camada
+            configurar_camada(ja, chave)
+            camadas[chave] = ja
+            continue
         c = QgsVectorLayer(f"{caminho}|layername={chave}", ESQUEMA[chave]["titulo"], "ogr")
         if not c.isValid():
             if chave in OBRIGATORIAS:

@@ -91,6 +91,9 @@ def _plantio(camada, talhao_em, crs, ctx, elipsoide):
     return mudancas
 
 
+DO_TALHAO = ("cultura", "espac_linhas_m", "espac_plantas_m")
+
+
 def _novo_id():
     return uuid.uuid4().hex[:8]
 
@@ -644,6 +647,19 @@ class IrriGIS:
                 continue
             cols = [(k, a) for k, _t, a, _o in camadas.ESQUEMA[chave]["campos"]]
             dados = linhas(camada)
+            if chave == "plantio":
+                # cultura e espaçamentos são dados do talhão: o CSV da linha traz os do talhão dela
+                ltal = c.get("talhoes")
+                do_talhao = {}
+                if ltal is not None:
+                    for f in ltal.getFeatures():
+                        do_talhao[_valor(f["id"])] = {k: _valor(f[k]) for k in DO_TALHAO}
+                for d in dados:
+                    d.update(do_talhao.get(d.get("talhao"), {}))
+                i = [k for k, _a in cols].index("talhao") + 1
+                cols = cols[:i] + [("cultura", "Cultura (do talhão)"),
+                                   ("espac_linhas_m", "Espaçamento entre linhas (m) (do talhão)"),
+                                   ("espac_plantas_m", "Espaçamento entre plantas (m) (do talhão)")] + cols[i:]
             dados.sort(key=lambda d: (d.get(ordem) is None, d.get(ordem) if d.get(ordem) is not None else 0))
             arquivos.append((nome, cols, dados))
             extras.append(f"{len(dados)} {camadas.ESQUEMA[chave]['titulo'].lower()}")

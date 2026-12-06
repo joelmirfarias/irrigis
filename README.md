@@ -31,7 +31,7 @@ A cota digitada à mão nunca é trocada pelo MDE, e o tipo de nó escolhido pel
 | Trechos | linha | id, rede (Adutora, Principal, Secundária, Derivação, Linha lateral), código do tubo, material, diâmetro (mm), PN, vazão própria (L/h), *setor*, *comprimento*, *nó de montante*, *nó de jusante*, *trecho de montante*, *nível*, *ordem de cálculo*, *cotas de montante e jusante*, observação |
 | Setores | polígono | número, nome, vazão (m³/h), pressão de serviço (m.c.a.), *área (ha)*, observação |
 | Talhões | polígono | id, nome, cultura, espaçamentos, dados do emissor (tipo, espaçamento, vazão nominal, pressão de serviço, diâmetro interno, k, x), *área (ha)*, observação |
-| Linhas de plantio | linha | id, *talhão*, cultura, espaçamentos, *comprimento*, observação |
+| Linhas de plantio | linha | id, *talhão*, *comprimento*, observação. Cultura e espaçamentos ficam no talhão; o CSV da linha traz os do talhão dela. |
 
 ## Os CSV na planilha
 Arquivos: `irrigis_trechos.csv`, `irrigis_nos.csv`, `irrigis_setores.csv`, `irrigis_talhoes.csv` e `irrigis_plantio.csv`.
@@ -48,7 +48,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.5.2. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.5.3. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

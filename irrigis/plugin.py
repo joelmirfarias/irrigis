@@ -14,6 +14,7 @@ from qgis.PyQt.QtWidgets import (QAction, QDialog, QDialogButtonBox, QDoubleSpin
 
 from . import camadas
 from .exportar import escrever_csv
+from .laterais import gerar as gerar_laterais_geom
 from .rede import No, Trecho, ligar, TIPO_ENTRADA
 
 MENU = "IrriGIS"
@@ -120,6 +121,9 @@ class IrriGIS:
             ("Ligar rede", "Ligar as pontas dos trechos, orientar a rede a partir da entrada, "
                            "medir comprimentos e áreas e ler as cotas do MDE", self.ligar_rede,
              proprio("ligar.svg"), True),
+            ("Gerar laterais", "Criar as laterais (Linha lateral) a partir das linhas de plantio: estica cada "
+                               "linha até a derivação e divide a derivação no ponto de encontro",
+             self.gerar_laterais, proprio("laterais.svg"), True),
             ("Exportar CSV", "Exportar os dados em CSV para a planilha de cálculo", self.exportar_csv,
              proprio("exportar.svg"), True),
             ("Folha ABNT", "Montar a prancha do desenho em folha no padrão ABNT", self.folha_abnt,
@@ -453,6 +457,135 @@ class IrriGIS:
             caixa.exec_()
         else:
             self._msg(resumo.replace("\n", " "), Qgis.Success)
+
+    # ------------------------------------------------------------------ gerar laterais
+    def _pedir_laterais(self):
+        s = QgsSettings()
+        dlg = QDialog(self.iface.mainWindow())
+        dlg.setWindowTitle("Gerar laterais")
+        form = QFormLayout(dlg)
+        dist = QDoubleSpinBox()
+        dist.setRange(0.1, 200.0)
+        dist.setSuffix(" m")
+        dist.setValue(float(s.value("irrigis/lat_dist", 5.0)))
+        tol = QDoubleSpinBox()
+        tol.setDecimals(2)
+        tol.setRange(0.01, 10.0)
+        tol.setSuffix(" m")
+        tol.setValue(float(s.value("irrigis/lat_tol", 0.5)))
+        form.addRow(QLabel("Distância máxima da linha de plantio até a derivação"), dist)
+        form.addRow(QLabel("Juntar encontros mais próximos que (laterais dos dois lados)"), tol)
+        form.addRow(QLabel("Cada linha de plantio vira uma lateral (rede Linha lateral); se cruza a derivação no meio,\n"
+                           "vira duas, uma de cada lado. A derivação é dividida\n"
+                           "no ponto de encontro. Linhas que já viraram lateral são puladas. Depois, use Ligar rede."))
+        b = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        b.accepted.connect(dlg.accept)
+        b.rejected.connect(dlg.reject)
+        form.addRow(b)
+        if dlg.exec_() != QDialog.Accepted:
+            return None
+        s.setValue("irrigis/lat_dist", dist.value())
+        s.setValue("irrigis/lat_tol", tol.value())
+        return dist.value(), tol.value()
+
+    def gerar_laterais(self):
+        c = self._camadas()
+        if c is None:
+            return
+        lpla, ltre = c.get("plantio"), c["trechos"]
+        if lpla is None:
+            QMessageBox.warning(self.iface.mainWindow(), "IrriGIS", "Não achei a camada Linhas de plantio.")
+            return
+        opcoes = self._pedir_laterais()
+        if opcoes is None:
+            return
+        dist_max, tol = opcoes
+        ctx = QgsProject.instance().transformContext()
+        crs = ltre.crs()
+        if crs.isGeographic():
+            QMessageBox.warning(self.iface.mainWindow(), "IrriGIS",
+                                "A camada Trechos está em graus. Use um sistema em metros (UTM).")
+            return
+        para_trechos = QgsCoordinateTransform(lpla.crs(), crs, ctx)
+
+        existentes = {_valor(f["id"]) for f in ltre.getFeatures()}
+        derivacoes, fid_der, avisos = {}, {}, []
+        for f in ltre.getFeatures():
+            g = f.geometry()
+            if g.isEmpty() or _valor(f["rede"]) == "Linha lateral":
+                continue
+            partes = g.asMultiPolyline() if g.isMultipart() else [g.asPolyline()]
+            partes = [p for p in partes if len(p) >= 2]
+            tid = _valor(f["id"])
+            if len(partes) != 1 or not tid:
+                avisos.append(f"Trecho {tid or f.id()}: sem id ou com mais de uma parte; não foi usado como derivação.")
+                continue
+            derivacoes[tid] = [(v.x(), v.y()) for v in partes[0]]
+            fid_der[tid] = f
+        plantio, puladas = [], 0
+        for f in lpla.getFeatures():
+            g = f.geometry()
+            pid = _valor(f["id"])
+            if g.isEmpty() or not pid:
+                continue
+            if "L" + str(pid) in existentes:
+                puladas += 1
+                continue
+            g = QgsGeometry(g)
+            g.transform(para_trechos)
+            partes = g.asMultiPolyline() if g.isMultipart() else [g.asPolyline()]
+            if partes and len(partes[0]) >= 2:
+                plantio.append((pid, [(v.x(), v.y()) for v in partes[0]]))
+        if not plantio:
+            self._msg(f"Nenhuma linha de plantio nova para virar lateral ({puladas} já viraram).", Qgis.Warning)
+            return
+        if not derivacoes:
+            QMessageBox.warning(self.iface.mainWindow(), "IrriGIS",
+                                "Não há trechos (que não sejam Linha lateral) para receber as laterais.")
+            return
+
+        r = gerar_laterais_geom(plantio, derivacoes, dist_max, tol)
+        avisos.extend(r.avisos)
+        campos = ltre.fields()
+        novos, mudar_geom, ok = [], {}, True
+        for tid, partes in r.divisoes.items():
+            f = fid_der[tid]
+            mudar_geom[f.id()] = QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in partes[0]])
+            for parte in partes[1:]:
+                nf = QgsFeature(campos)
+                nf.setAttributes(f.attributes())
+                nf["id"] = _novo_id()
+                for k in ("no_montante", "no_jusante", "trecho_montante", "nivel", "ordem",
+                          "cota_montante_m", "cota_jusante_m"):
+                    nf[k] = None
+                nf.setGeometry(QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in parte]))
+                novos.append(nf)
+        for lid, pid, vertices in r.laterais:
+            nf = QgsFeature(campos)
+            nf["id"] = lid
+            nf["rede"] = "Linha lateral"
+            nf["obs"] = f"Gerada da linha de plantio {pid}"
+            nf.setGeometry(QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in vertices]))
+            novos.append(nf)
+        ok &= ltre.dataProvider().changeGeometryValues(mudar_geom) if mudar_geom else True
+        ok &= ltre.dataProvider().addFeatures(novos)[0] if novos else True
+        ltre.reload()
+        ltre.triggerRepaint()
+        if not ok:
+            QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
+                                 "Alguma gravação falhou. Confira se o arquivo .gpkg não está aberto em outro programa.")
+            return
+        resumo = (f"{len(r.laterais)} laterais criadas; {len(r.divisoes)} derivações divididas "
+                  f"({sum(len(p) - 1 for p in r.divisoes.values())} cortes). Agora use Ligar rede.")
+        if puladas:
+            resumo += f" {puladas} linhas já tinham lateral."
+        if avisos:
+            caixa = QMessageBox(QMessageBox.Warning, "IrriGIS", resumo + f"\n\n{len(avisos)} aviso(s). Veja os detalhes.",
+                                QMessageBox.Ok, self.iface.mainWindow())
+            caixa.setDetailedText("\n".join(avisos))
+            caixa.exec_()
+        else:
+            self._msg(resumo, Qgis.Success)
 
     # ------------------------------------------------------------------ exportar
     def exportar_csv(self):

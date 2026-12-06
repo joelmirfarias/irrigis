@@ -62,6 +62,12 @@ for n in ("trechos", "nos", "setores", "talhoes", "plantio"):
 l2 = QgsVectorLayer(f"{gp}|layername=trechos", "x", "ogr")
 print("alias reaberto:", l2.attributeAlias(l2.fields().indexOf("comprimento_m")))
 pl.ligar_rede(); print("nós após 2ª ligação:", c["nos"].featureCount())
+# gerar laterais a partir das linhas de plantio (a linha L1 está a 20 m das derivações: dist. máxima 30 m)
+pl._pedir_laterais = lambda: (30.0, 0.5)
+n0 = c["trechos"].featureCount(); pl.gerar_laterais(); c["trechos"].reload()
+print("trechos antes/depois de gerar laterais:", n0, c["trechos"].featureCount())
+pl.gerar_laterais(); c["trechos"].reload()
+print("trechos após repetir (não deve criar laterais de novo):", c["trechos"].featureCount())
 from irrigis.layout import create_layout
 create_layout(Iface(), "Rede de teste", "Joelmir", "A3")
 app.exitQgis()

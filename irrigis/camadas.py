@@ -255,7 +255,25 @@ def carregar(caminho):
         proj.addMapLayer(c, False)
         grupo.addLayer(c)
         camadas[chave] = c
+    vincular_talhao(camadas.get("plantio"), camadas.get("talhoes"))
     return camadas, None
+
+
+def expressao_talhao(id_camada_talhoes):
+    """Expressão do valor padrão do campo talhao da linha de plantio: o id do talhão que contém o
+    ponto do meio da linha. Recalculada ao desenhar e ao mexer na linha."""
+    return ("array_first(aggregate(layer:='%s', aggregate:='array_agg', expression:=\"id\", "
+            "filter:=intersects($geometry, line_interpolate_point(geometry(@parent), "
+            "length(geometry(@parent)) / 2))))" % id_camada_talhoes)
+
+
+def vincular_talhao(plantio, talhoes):
+    """Faz a linha de plantio pegar sozinha o talhão onde é desenhada."""
+    if plantio is None or talhoes is None:
+        return
+    i = plantio.fields().indexOf("talhao")
+    if i >= 0:
+        plantio.setDefaultValueDefinition(i, QgsDefaultValue(expressao_talhao(talhoes.id()), True))
 
 
 def achar(chave):

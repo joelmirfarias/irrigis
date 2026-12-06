@@ -78,6 +78,19 @@ assert c["trechos"].featureCount() == n1
 # linha de plantio não tem mais cultura nem espaçamentos: vêm do talhão no CSV
 linha = open(f"{out}/irrigis_plantio.csv", encoding="utf-8-sig").read().splitlines()[1]
 assert linha.startswith("L1;TL1;Café;3,5;"), linha
+# talhão automático: linha desenhada sobre um talhão pega o id dele pelo valor padrão
+from qgis.core import QgsVectorLayerUtils
+lp = c["plantio"]
+nf = QgsVectorLayerUtils.createFeature(lp, QgsGeometry.fromPolylineXY([P(40, 40), P(140, 40)]), {}, lp.createExpressionContext())
+print("talhão automático:", nf["talhao"])
+assert nf["talhao"] == "TL1", nf["talhao"]
+# talhão desenhado DEPOIS da linha: Atualizar projeto preenche
+add(c["plantio"], QgsGeometry.fromPolylineXY([P(300, 20), P(400, 20)]), id="L2")
+add(c["talhoes"], QgsGeometry.fromMultiPolygonXY([[[P(290, 5), P(410, 5), P(410, 50), P(290, 50), P(290, 5)]]]), id="TL2")
+pl.atualizar_projeto()
+tal = {f["id"]: f["talhao"] for f in c["plantio"].getFeatures()}
+print("talhões após atualizar:", tal)
+assert tal.get("L2") == "TL2" and tal.get("L1") == "TL1", tal
 from irrigis.layout import create_layout
 create_layout(Iface(), "Rede de teste", "Joelmir", "A3")
 app.exitQgis()

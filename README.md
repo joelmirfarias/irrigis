@@ -17,6 +17,7 @@ O IrriGIS **desenha** a rede de irrigação, os setores, os talhões e as linhas
 | **Novo projeto** | Cria o `.gpkg` com as camadas, formulários e cores. Se o projeto estiver em graus, pede um sistema em metros (ex.: SIRGAS 2000 / UTM 25S). |
 | **Abrir projeto** | Abre um `.gpkg` do IrriGIS já existente. |
 | **Ligar rede** | Junta as pontas a menos da distância escolhida (padrão 0,5 m) e orienta cada trecho da entrada para as pontas. Cria os nós de ponta e junção que faltam e preenche montante, jusante, trecho de montante, nível e ordem de cálculo. Também preenche comprimentos, áreas, cotas (MDE opcional), o setor de nós e trechos e o talhão das linhas de plantio. |
+| **Atualizar projeto** | Recalcula o que vem do desenho, sem ligar a rede nem mexer em cotas: o talhão de cada linha de plantio, o setor de nós e trechos, comprimentos e áreas. Use, por exemplo, depois de desenhar um talhão por cima de linhas de plantio que já existiam. |
 | **Gerar laterais** | Transforma cada linha de plantio em lateral (rede *Linha lateral*) e **divide a derivação** no ponto de encontro, para o *Ligar rede* conseguir ligar. Linha que **cruza** a derivação no meio (espinha de peixe) vira duas laterais, uma de cada lado, ids `L<id>` e `L<id>b`; linha que só tem uma ponta perto é esticada até a derivação. A distância máxima é da linha até a derivação. Encontros a menos de 0,5 m um do outro dividem a derivação uma só vez. Linhas que já viraram lateral são puladas. Use antes do *Ligar rede*. |
 | **Exportar CSV** | Grava um CSV por camada na pasta escolhida. |
 | **Folha ABNT** | Cria um layout (A4, A3 ou A2, paisagem) com moldura, mapa, legenda, escala e carimbo. |
@@ -31,7 +32,7 @@ A cota digitada à mão nunca é trocada pelo MDE, e o tipo de nó escolhido pel
 | Trechos | linha | id, rede (Adutora, Principal, Secundária, Derivação, Linha lateral), código do tubo, material, diâmetro (mm), PN, vazão própria (L/h), *setor*, *comprimento*, *nó de montante*, *nó de jusante*, *trecho de montante*, *nível*, *ordem de cálculo*, *cotas de montante e jusante*, observação |
 | Setores | polígono | número, nome, vazão (m³/h), pressão de serviço (m.c.a.), *área (ha)*, observação |
 | Talhões | polígono | id, nome, cultura, espaçamentos, dados do emissor (tipo, espaçamento, vazão nominal, pressão de serviço, diâmetro interno, k, x), *área (ha)*, observação |
-| Linhas de plantio | linha | id, *talhão*, *comprimento*, observação. Cultura e espaçamentos ficam no talhão; o CSV da linha traz os do talhão dela. |
+| Linhas de plantio | linha | id, *talhão* (pego sozinho ao desenhar a linha sobre um talhão), *comprimento*, observação. Cultura e espaçamentos ficam no talhão; o CSV da linha traz os do talhão dela. |
 
 ## Os CSV na planilha
 Arquivos: `irrigis_trechos.csv`, `irrigis_nos.csv`, `irrigis_setores.csv`, `irrigis_talhoes.csv` e `irrigis_plantio.csv`.
@@ -48,7 +49,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.5.3. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.5.4. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

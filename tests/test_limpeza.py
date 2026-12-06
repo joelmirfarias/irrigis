@@ -26,12 +26,12 @@ def test_une_principal_cortada_e_mantem_reducao_e_juncao():
     assert r.conexoes["n3"] == 2 and r.conexoes["n4"] == 3
 
 
-def test_lateral_no_meio_segura_o_no_e_soltos():
+def test_linha_cruzando_no_meio_segura_o_no_e_soltos():
     nos = [NoInfo("n1", 100, 0, True), NoInfo("g", 900, 900, True), NoInfo("d", 800, 800, False)]
     trechos = {
         "P1": ([(0, 0), (100, 0)], PVC75),
         "P2": ([(100, 0), (200, 0)], PVC75),
-        "L1": ([(100, 0.05), (100, 30)], ("Linha lateral", "PEBD", 16.0, None, None)),
+        "D1": ([(100, -30), (100, 30)], ("Derivação", "PVC", 50.0, None, None)),  # cruza no nó
     }
     r = limpar(nos, trechos, 0.1)
     assert r.unir == []
@@ -45,3 +45,24 @@ def test_no_no_meio_da_linha_sem_ponta_esta_sem_conexao():
     r = limpar(nos, trechos, 0.5)
     assert r.soltos_gerados == ["velho"] and r.soltos_desenhados == ["mao"]
     assert r.conexoes == {"velho": 0, "mao": 0}
+
+
+def test_ponta_de_lateral_na_principal_nao_segura_o_no():
+    nos = [NoInfo("n38", 100, 0, True)]
+    trechos = {
+        "P1": ([(0, 0), (100, 0)], PVC75),
+        "P2": ([(100, 0), (200, 0)], PVC75),
+        "L1": ([(100, 50), (100, 0.05)], ("Linha lateral", None, None, None, None)),
+    }
+    r = limpar(nos, trechos, 0.1)
+    assert len(r.unir) == 1 and r.unir[0][3] == ["n38"]
+
+
+def test_lateral_em_juncao_com_derivacao_segura_o_no():
+    nos = [NoInfo("j", 100, 0, True)]
+    trechos = {
+        "D1": ([(0, 0), (100, 0)], ("Derivação", "PVC", 50.0, None, None)),
+        "D2": ([(100, 0), (200, 0)], ("Derivação", "PVC", 50.0, None, None)),
+        "L1": ([(100, 0), (100, 30)], ("Linha lateral", None, None, None, None)),
+    }
+    assert limpar(nos, trechos, 0.1).unir == []

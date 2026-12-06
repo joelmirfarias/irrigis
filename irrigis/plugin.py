@@ -473,9 +473,10 @@ class IrriGIS:
         tol.setRange(0.01, 10.0)
         tol.setSuffix(" m")
         tol.setValue(float(s.value("irrigis/lat_tol", 0.5)))
-        form.addRow(QLabel("Distância máxima da ponta da linha de plantio até a derivação"), dist)
+        form.addRow(QLabel("Distância máxima da linha de plantio até a derivação"), dist)
         form.addRow(QLabel("Juntar encontros mais próximos que (laterais dos dois lados)"), tol)
-        form.addRow(QLabel("Cada linha de plantio vira uma lateral (rede Linha lateral) e a derivação é dividida\n"
+        form.addRow(QLabel("Cada linha de plantio vira uma lateral (rede Linha lateral); se cruza a derivação no meio,\n"
+                           "vira duas, uma de cada lado. A derivação é dividida\n"
                            "no ponto de encontro. Linhas que já viraram lateral são puladas. Depois, use Ligar rede."))
         b = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         b.accepted.connect(dlg.accept)
@@ -559,9 +560,9 @@ class IrriGIS:
                     nf[k] = None
                 nf.setGeometry(QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in parte]))
                 novos.append(nf)
-        for pid, vertices in r.laterais:
+        for lid, pid, vertices in r.laterais:
             nf = QgsFeature(campos)
-            nf["id"] = "L" + str(pid)
+            nf["id"] = lid
             nf["rede"] = "Linha lateral"
             nf["obs"] = f"Gerada da linha de plantio {pid}"
             nf.setGeometry(QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in vertices]))

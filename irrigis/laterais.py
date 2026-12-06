@@ -34,6 +34,40 @@ def ponto_mais_proximo(linha, p):
     return melhor
 
 
+def _cruzamento(a1, a2, b1, b2):
+    """Ponto onde os segmentos a1-a2 e b1-b2 se cruzam, ou None."""
+    r = (a2[0] - a1[0], a2[1] - a1[1])
+    q = (b2[0] - b1[0], b2[1] - b1[1])
+    den = r[0] * q[1] - r[1] * q[0]
+    if den == 0:
+        return None
+    t = ((b1[0] - a1[0]) * q[1] - (b1[1] - a1[1]) * q[0]) / den
+    u = ((b1[0] - a1[0]) * r[1] - (b1[1] - a1[1]) * r[0]) / den
+    if 0 <= t <= 1 and 0 <= u <= 1:
+        return (a1[0] + t * r[0], a1[1] + t * r[1])
+    return None
+
+
+def aproximacao(linha, deriv):
+    """Onde a linha chega mais perto da derivação: (distância, ponto da derivação, distância
+    ao longo da derivação, distância ao longo da linha). Se as duas se cruzam, a distância é 0."""
+    acum_a = 0.0
+    for i in range(len(linha) - 1):
+        acum_b = 0.0
+        for j in range(len(deriv) - 1):
+            x = _cruzamento(linha[i], linha[i + 1], deriv[j], deriv[j + 1])
+            if x is not None:
+                return (0.0, x, acum_b + _dist(deriv[j], x), acum_a + _dist(linha[i], x))
+            acum_b += _dist(deriv[j], deriv[j + 1])
+        acum_a += _dist(linha[i], linha[i + 1])
+    melhor = None
+    for fim in (0, -1):  # sem cruzamento, só as pontas da linha podem ser o ponto mais próximo
+        d, q, s = ponto_mais_proximo(deriv, linha[fim])
+        if melhor is None or d < melhor[0]:
+            melhor = (d, q, s, 0.0 if fim == 0 else comprimento(linha))
+    return melhor
+
+
 def dividir(linha, cortes):
     """Divide a linha nas distâncias (ao longo dela) dadas, em ordem crescente.
     Devolve a lista de partes (cada uma, lista de vértices)."""
@@ -59,50 +93,59 @@ def dividir(linha, cortes):
 
 @dataclass
 class Resultado:
-    laterais: list = field(default_factory=list)   # (id da linha de plantio, vértices da lateral)
+    laterais: list = field(default_factory=list)   # (id da lateral, id da linha de plantio, vértices)
     divisoes: dict = field(default_factory=dict)   # id da derivação -> partes (a 1ª fica com o id)
     avisos: list = field(default_factory=list)
 
 
 def gerar(plantio, derivacoes, dist_max, tol_juncao):
     """plantio: lista de (id, vértices). derivacoes: dict id -> vértices.
-    dist_max: distância máxima da ponta da linha de plantio até a derivação.
-    tol_juncao: pontos de encontro mais próximos que isso, na mesma derivação, viram um só
-    (laterais dos dois lados da derivação, em espinha de peixe) e pontos a menos disso da ponta
-    da derivação não dividem nada."""
+    dist_max: distância máxima da linha de plantio até a derivação.
+    A linha que cruza a derivação no meio (espinha de peixe) vira duas laterais, uma de cada lado,
+    que nascem no mesmo ponto. A linha que só encosta com uma ponta vira uma lateral.
+    tol_juncao: encontros mais próximos que isso, na mesma derivação, viram um só ponto, e um
+    encontro a menos disso da ponta da derivação não divide nada."""
     r = Resultado()
     cortes = {tid: [] for tid in derivacoes}      # tid -> lista de [distância, ponto]
-    pendentes = []                                # (id plantio, tid, índice do corte, vértices da linha, ponta)
+    pendentes = []                                # (id plantio, ponto de encontro, [pedaços da linha])
     for pid, linha in plantio:
         if len(linha) < 2:
             continue
         melhor = None
         for tid, geom in derivacoes.items():
-            for fim in (0, -1):
-                d, q, s = ponto_mais_proximo(geom, linha[fim])
-                if d <= dist_max and (melhor is None or d < melhor[0]):
-                    melhor = (d, tid, q, s, fim)
+            d, q, s, sl = aproximacao(linha, geom)
+            if d <= dist_max and (melhor is None or d < melhor[0]):
+                melhor = (d, tid, q, s, sl)
         if melhor is None:
-            r.avisos.append(f"Linha de plantio {pid}: nenhuma derivação a até {dist_max:g} m das pontas. Ficou sem lateral.")
+            r.avisos.append(f"Linha de plantio {pid}: nenhuma derivação a até {dist_max:g} m. Ficou sem lateral.")
             continue
-        _, tid, q, s, fim = melhor
+        _, tid, q, s, sl = melhor
         total = comprimento(derivacoes[tid])
         if s <= tol_juncao:
             s, q = 0.0, derivacoes[tid][0]
         elif total - s <= tol_juncao:
             s, q = total, derivacoes[tid][-1]
-        elif s > 0:
+        else:
             for c in cortes[tid]:
                 if abs(c[0] - s) <= tol_juncao:
                     s, q = c[0], c[1]
                     break
             else:
                 cortes[tid].append([s, q])
-        pendentes.append((pid, q, linha if fim == 0 else linha[::-1]))
+        # a linha sai do ponto de encontro para cada lado (uma só se o encontro está numa ponta dela)
+        L = comprimento(linha)
+        pedacos = []
+        if sl > tol_juncao:
+            pedacos.append(dividir(linha, [sl])[0][::-1])
+        if L - sl > tol_juncao:
+            pedacos.append(dividir(linha, [sl])[-1])
+        pendentes.append((pid, q, pedacos))
 
-    for pid, q, linha in pendentes:
-        lat = [q] + list(linha) if _dist(q, linha[0]) > 1e-6 else [q] + list(linha[1:])
-        r.laterais.append((pid, lat))
+    for pid, q, pedacos in pendentes:
+        for k, parte in enumerate(pedacos):
+            # parte[0] é o ponto da linha no encontro; a lateral começa no ponto da derivação
+            lat = [q] + (list(parte) if _dist(q, parte[0]) > 1e-6 else list(parte[1:]))
+            r.laterais.append(("L" + str(pid) + ("" if k == 0 else "b"), pid, lat))
     for tid, lista in cortes.items():
         if lista:
             r.divisoes[tid] = dividir(derivacoes[tid], sorted(c[0] for c in lista))

@@ -17,7 +17,7 @@ O IrriGIS **desenha** a rede de irrigação, os setores, os talhões e as linhas
 | **Novo projeto** | Cria o `.gpkg` com as camadas, formulários e cores. Se o projeto estiver em graus, pede um sistema em metros (ex.: SIRGAS 2000 / UTM 25S). |
 | **Abrir projeto** | Abre um `.gpkg` do IrriGIS já existente. |
 | **Ligar rede** | Junta as pontas a menos da distância escolhida (padrão 0,5 m) e orienta cada trecho da entrada para as pontas. Cria os nós de ponta e junção que faltam e preenche montante, jusante, trecho de montante, nível e ordem de cálculo. Também preenche comprimentos, áreas, cotas (MDE opcional), o setor de nós e trechos e o talhão das linhas de plantio. |
-| **Gerar laterais** | Transforma cada linha de plantio em uma lateral (rede *Linha lateral*): estica a linha até a derivação mais próxima (distância máxima à escolha) e **divide a derivação** no ponto de encontro, para o *Ligar rede* conseguir ligar. Laterais dos dois lados da derivação (espinha de peixe) nascem no mesmo ponto e dividem a derivação uma só vez. Linhas que já viraram lateral são puladas. Use antes do *Ligar rede*. |
+| **Gerar laterais** | Transforma cada linha de plantio em lateral (rede *Linha lateral*) e **divide a derivação** no ponto de encontro, para o *Ligar rede* conseguir ligar. Linha que **cruza** a derivação no meio (espinha de peixe) vira duas laterais, uma de cada lado, ids `L<id>` e `L<id>b`; linha que só tem uma ponta perto é esticada até a derivação. A distância máxima é da linha até a derivação. Encontros a menos de 0,5 m um do outro dividem a derivação uma só vez. Linhas que já viraram lateral são puladas. Use antes do *Ligar rede*. |
 | **Exportar CSV** | Grava um CSV por camada na pasta escolhida. |
 | **Folha ABNT** | Cria um layout (A4, A3 ou A2, paisagem) com moldura, mapa, legenda, escala e carimbo. |
 
@@ -48,7 +48,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.5.0. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.5.1. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

@@ -124,6 +124,9 @@ class IrriGIS:
             ("Ligar rede", "Ligar as pontas dos trechos, orientar a rede a partir da entrada, "
                            "medir comprimentos e áreas e ler as cotas do MDE", self.ligar_rede,
              proprio("ligar.svg"), True),
+            ("Atualizar projeto", "Recalcular o que vem do desenho sem mexer na rede: talhão de cada linha de "
+                                  "plantio, setor de nós e trechos, comprimentos e áreas",
+             self.atualizar_projeto, do_qgis("/mActionRefresh.svg"), True),
             ("Gerar laterais", "Criar as laterais (Linha lateral) a partir das linhas de plantio: estica cada "
                                "linha até a derivação e divide a derivação no ponto de encontro",
              self.gerar_laterais, proprio("laterais.svg"), True),
@@ -149,8 +152,21 @@ class IrriGIS:
                 self.barra.addAction(a)
             self.iface.addPluginToMenu(MENU, a)
             self.acoes.append(a)
+        # ao abrir um projeto, a linha de plantio volta a pegar o talhão sozinha
+        QgsProject.instance().readProject.connect(self._vincular)
+        self._vincular()
+
+    def _vincular(self, *_):
+        try:
+            camadas.vincular_talhao(camadas.achar("plantio"), camadas.achar("talhoes"))
+        except Exception:
+            pass
 
     def unload(self):
+        try:
+            QgsProject.instance().readProject.disconnect(self._vincular)
+        except Exception:
+            pass
         for a in self.acoes:
             self.iface.removePluginMenu(MENU, a)
         self.acoes = []
@@ -178,6 +194,7 @@ class IrriGIS:
                                         "Salve as edições (ou descarte) e tente de novo.")
                     return None
                 v.commitChanges()
+        camadas.vincular_talhao(c.get("plantio"), c.get("talhoes"))
         return c
 
     # ------------------------------------------------------------------ novo projeto
@@ -460,6 +477,71 @@ class IrriGIS:
             caixa.exec_()
         else:
             self._msg(resumo.replace("\n", " "), Qgis.Success)
+
+    # ------------------------------------------------------------------ atualizar projeto
+    def atualizar_projeto(self):
+        """Talhão das linhas de plantio, setor de nós e trechos, comprimentos e áreas.
+        Não liga a rede nem mexe em cotas: serve, por exemplo, depois de desenhar um talhão
+        por cima de linhas de plantio que já existiam."""
+        c = self._camadas()
+        if c is None:
+            return
+        lnos, ltre = c["nos"], c["trechos"]
+        proj = QgsProject.instance()
+        ctx = proj.transformContext()
+        crs = ltre.crs()
+        elipsoide = proj.ellipsoid() if proj.ellipsoid() not in ("", "NONE") else "GRS80"
+        da = QgsDistanceArea()
+        da.setSourceCrs(crs, ctx)
+        da.setEllipsoid(elipsoide)
+        setor_em, mud_set = _poligonos(c.get("setores"), "num_setor", crs, ctx, elipsoide)
+        talhao_em, mud_tal = _poligonos(c.get("talhoes"), "id", crs, ctx, elipsoide)
+
+        para_trechos = QgsCoordinateTransform(lnos.crs(), crs, ctx)
+        i_set = lnos.fields().indexOf("setor")
+        mud_nos = {}
+        for f in lnos.getFeatures():
+            if f.geometry().isEmpty():
+                continue
+            g = QgsGeometry(f.geometry())
+            g.transform(para_trechos)
+            mud_nos[f.id()] = {i_set: setor_em(g)}
+        col_set, col_comp = ltre.fields().indexOf("setor"), ltre.fields().indexOf("comprimento_m")
+        mud_tre = {}
+        for f in ltre.getFeatures():
+            g = f.geometry()
+            if g.isEmpty():
+                continue
+            meio = g.interpolate(g.length() / 2.0)
+            mud_tre[f.id()] = {col_comp: da.measureLength(g),
+                               col_set: setor_em(meio) if not meio.isEmpty() else None}
+
+        ok = True
+        ok &= lnos.dataProvider().changeAttributeValues(mud_nos) if mud_nos else True
+        ok &= ltre.dataProvider().changeAttributeValues(mud_tre) if mud_tre else True
+        if mud_set:
+            ok &= c["setores"].dataProvider().changeAttributeValues(mud_set)
+        if mud_tal:
+            ok &= c["talhoes"].dataProvider().changeAttributeValues(mud_tal)
+        lpla = c.get("plantio")
+        mud_pla = _plantio(lpla, talhao_em, crs, ctx, elipsoide) if lpla is not None else {}
+        if mud_pla:
+            ok &= lpla.dataProvider().changeAttributeValues(mud_pla)
+        for camada in [x for x in c.values() if x is not None]:
+            camada.reload()
+            camada.triggerRepaint()
+        if not ok:
+            QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
+                                 "Alguma gravação falhou. Confira se o arquivo .gpkg não está aberto em outro programa.")
+            return
+        i_tal = lpla.fields().indexOf("talhao") if lpla is not None else -1
+        sem_talhao = sum(1 for m in mud_pla.values() if m.get(i_tal) is None)
+        resumo = (f"Projeto atualizado: {len(mud_pla)} linhas de plantio, {len(mud_tre)} trechos, "
+                  f"{len(mud_nos)} nós, {len(mud_set)} setores e {len(mud_tal)} talhões.")
+        if sem_talhao:
+            self._msg(resumo + f" {sem_talhao} linhas de plantio estão fora de qualquer talhão.", Qgis.Warning)
+        else:
+            self._msg(resumo, Qgis.Success)
 
     # ------------------------------------------------------------------ gerar laterais
     def _pedir_laterais(self):

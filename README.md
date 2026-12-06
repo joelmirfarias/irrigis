@@ -17,10 +17,12 @@ O IrriGIS **desenha** a rede de irrigação, os setores, os talhões e as linhas
 | **Novo projeto** | Cria o `.gpkg` com as camadas, formulários e cores. Se o projeto estiver em graus, pede um sistema em metros (ex.: SIRGAS 2000 / UTM 25S). |
 | **Abrir projeto** | Abre um `.gpkg` do IrriGIS já existente. |
 | **Ligar rede** | Junta as pontas a menos da distância escolhida (padrão 0,5 m) e orienta cada trecho da entrada para as pontas. Cria os nós de ponta e junção que faltam e preenche montante, jusante, trecho de montante, nível e ordem de cálculo. Também preenche comprimentos, áreas, cotas (MDE opcional), o setor de nós e trechos e o talhão das linhas de plantio. |
-| **Atualizar projeto** | Recalcula o que vem do desenho, sem ligar a rede nem mexer em cotas: o talhão de cada linha de plantio, o setor de nós e trechos, comprimentos e áreas. Use, por exemplo, depois de desenhar um talhão por cima de linhas de plantio que já existiam. |
+| **Atualizar projeto** | Recalcula o que vem do desenho, sem ligar a rede nem mexer em cotas: corta a derivação onde uma lateral encosta nela (na ponta ou no meio), o talhão de cada linha de plantio, o setor de nós e trechos, comprimentos e áreas. Use, por exemplo, depois de desenhar um talhão por cima de linhas de plantio que já existiam. |
 | **Gerar laterais** | Transforma cada linha de plantio em lateral (rede *Linha lateral*) e **divide a derivação** no ponto de encontro, para o *Ligar rede* conseguir ligar. Linha que **cruza** a derivação no meio (espinha de peixe) vira duas laterais, uma de cada lado, ids `L<id>` e `L<id>b`; linha que só tem uma ponta perto é esticada até a derivação. A distância máxima é da linha até a derivação. Encontros a menos de 0,5 m um do outro dividem a derivação uma só vez. Linhas que já viraram lateral são puladas. Use antes do *Ligar rede*. |
 | **Exportar CSV** | Grava um CSV por camada na pasta escolhida. |
 | **Folha ABNT** | Cria um layout (A4, A3 ou A2, paisagem) com moldura, mapa, legenda, escala e carimbo. |
+
+**Laterais só se ligam em derivação.** Onde uma lateral toca uma derivação (na ponta ou no meio dela), Ligar rede e Atualizar projeto cortam a derivação ali; se a lateral cruza a derivação, ela também é cortada. Lateral que encosta em adutora, principal ou secundária fica fora da rede, com aviso. Gerar laterais só usa trechos de Derivação.
 
 Ligar rede avisa, sem corrigir sozinho, quando encontra: trecho solto, anel (malha), ponta encostada no meio de outro trecho (divida o trecho nesse ponto), nó sem trecho ou falta do nó Entrada.
 A cota digitada à mão nunca é trocada pelo MDE, e o tipo de nó escolhido pelo usuário nunca é trocado.
@@ -49,7 +51,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.5.4. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.5.5. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

@@ -49,3 +49,19 @@ def test_linha_que_cruza_a_derivacao_no_meio_vira_duas_laterais():
     assert comprimento(r.laterais[0][2]) == 45 and comprimento(r.laterais[1][2]) == 45
     assert sorted(lat[-1][1] for _, _, lat in r.laterais) == [-45.0, -45.0, 45.0, 45.0]
     assert len(r.divisoes["D"]) == 3                                # cortes em x=20 e x=25
+
+
+def test_conexoes_ponta_no_meio_e_cruzamento():
+    from irrigis.laterais import conexoes
+    deriv = {"D": [(0.0, 0.0), (100.0, 0.0)]}
+    laterais = {
+        "A": [(30.0, 0.2), (30.0, 50.0)],      # ponta encostada no meio da derivação
+        "B": [(60.0, -40.0), (60.0, 40.0)],    # cruza a derivação no meio da lateral
+        "C": [(100.0, 0.1), (100.0, 50.0)],    # ponta na ponta da derivação: não corta nada
+        "E": [(30.3, -0.1), (30.3, -50.0)],    # outro lado, a 0,3 m de A: o mesmo corte
+    }
+    dd, dl = conexoes(laterais, deriv, 0.5)
+    partes = dd["D"]
+    assert [round(p[-1][0], 6) for p in partes] == [30.0, 60.0, 100.0]
+    assert list(dl) == ["B"]
+    assert [round(p[-1][1], 6) for p in dl["B"]] == [0.0, 40.0]

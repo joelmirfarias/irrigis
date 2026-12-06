@@ -150,3 +150,48 @@ def gerar(plantio, derivacoes, dist_max, tol_juncao):
         if lista:
             r.divisoes[tid] = dividir(derivacoes[tid], sorted(c[0] for c in lista))
     return r
+
+
+def conexoes(laterais, derivacoes, tol):
+    """Onde cada lateral toca uma derivação, a rede precisa de um nó.
+
+    laterais e derivacoes: dict id -> vértices. Vale a ponta da lateral encostada (até tol) em
+    qualquer ponto da derivação e o cruzamento no meio da lateral.
+    Devolve (divisões das derivações, divisões das laterais): dict id -> partes, só para os
+    trechos que precisam ser cortados (encontros a menos de tol da ponta do trecho não cortam)."""
+    cortes_d = {tid: [] for tid in derivacoes}
+    cortes_l = {lid: [] for lid in laterais}
+
+    def anotar(lista, s, total):
+        if s <= tol or total - s <= tol:
+            return
+        if all(abs(c - s) > tol for c in lista):
+            lista.append(s)
+
+    for lid, lat in laterais.items():
+        if len(lat) < 2:
+            continue
+        L = comprimento(lat)
+        for tid, der in derivacoes.items():
+            if len(der) < 2:
+                continue
+            D = comprimento(der)
+            # cruzamentos (inclui a ponta da lateral exatamente sobre a derivação)
+            acum_a = 0.0
+            for i in range(len(lat) - 1):
+                acum_b = 0.0
+                for j in range(len(der) - 1):
+                    x = _cruzamento(lat[i], lat[i + 1], der[j], der[j + 1])
+                    if x is not None:
+                        anotar(cortes_d[tid], acum_b + _dist(der[j], x), D)
+                        anotar(cortes_l[lid], acum_a + _dist(lat[i], x), L)
+                    acum_b += _dist(der[j], der[j + 1])
+                acum_a += _dist(lat[i], lat[i + 1])
+            # ponta da lateral encostada na derivação (sem cruzar)
+            for ponta in (lat[0], lat[-1]):
+                d, _q, s = ponto_mais_proximo(der, ponta)
+                if d <= tol:
+                    anotar(cortes_d[tid], s, D)
+    div_d = {t: dividir(derivacoes[t], sorted(c)) for t, c in cortes_d.items() if c}
+    div_l = {l: dividir(laterais[l], sorted(c)) for l, c in cortes_l.items() if c}
+    return div_d, div_l

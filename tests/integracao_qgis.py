@@ -97,6 +97,20 @@ add(c["trechos"], QgsGeometry.fromPolylineXY([P(550, 0.2), P(550, 40)]), id="L9"
 n2 = c["trechos"].featureCount(); pl.atualizar_projeto()
 print("trechos antes/depois de conectar a lateral L9:", n2, c["trechos"].featureCount())
 assert c["trechos"].featureCount() == n2 + 1
+# limpeza de nós: principal cortada por um nó gerado (sobra de lateral apagada) volta a ser um trecho só;
+# nó gerado solto é apagado (o teste responde Sim); nó desenhado solto só recebe aviso
+add(c["trechos"], QgsGeometry.fromPolylineXY([P(0, -100), P(50, -100)]), id="PA", rede="Principal", material="PVC", diametro_mm=75.0)
+add(c["trechos"], QgsGeometry.fromPolylineXY([P(50, -100), P(120, -100)]), id="PB", rede="Principal", material="PVC", diametro_mm=75.0)
+add(c["nos"], QgsGeometry.fromPointXY(P(50, -100)), id="NX", tipo="Passagem", origem="Gerado")
+add(c["nos"], QgsGeometry.fromPointXY(P(700, 700)), id="NS", tipo="Ponta", origem="Gerado")
+add(c["nos"], QgsGeometry.fromPointXY(P(710, 700)), id="ND", tipo="Registro", origem="Desenhado")
+pl.atualizar_projeto()
+ids_t = {f["id"] for f in c["trechos"].getFeatures()}
+ids_n = {f["id"]: f["conexoes"] for f in c["nos"].getFeatures()}
+print("limpeza:", "PA" in ids_t, "PB" in ids_t, "NX" in ids_n, "NS" in ids_n, ids_n.get("ND"))
+assert "PA" in ids_t and "PB" not in ids_t and "NX" not in ids_n and "NS" not in ids_n and ids_n["ND"] == 0
+pa = [f for f in c["trechos"].getFeatures() if f["id"] == "PA"][0]
+assert abs(pa.geometry().length() - 120) < 1e-6
 from irrigis.layout import create_layout
 create_layout(Iface(), "Rede de teste", "Joelmir", "A3")
 app.exitQgis()

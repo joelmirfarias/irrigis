@@ -1,0 +1,104 @@
+# -*- coding: utf-8 -*-
+"""Limpeza de nós que sobraram na rede. Python puro (sem QGIS).
+
+Regras (Joelmir, 06/12/2026):
+- Nó gerado pelo plugin com exatamente dois trechos ligados, da mesma rede e com o mesmo
+  material, diâmetro, PN e código do tubo, não representa nada no campo: o nó sai e os dois
+  trechos viram um só. Diâmetro ou material diferente é redução: o nó fica.
+- Nó sem nenhum trecho fica "sem conexão". O gerado pode ser apagado (o plugin pergunta);
+  o desenhado à mão só recebe aviso.
+"""
+import math
+from dataclasses import dataclass, field
+
+
+def _dist(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def _dist_seg(p, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    L2 = dx * dx + dy * dy
+    if L2 == 0:
+        return _dist(p, a)
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2))
+    return _dist(p, (a[0] + t * dx, a[1] + t * dy))
+
+
+@dataclass
+class NoInfo:
+    id: str
+    x: float
+    y: float
+    gerado: bool
+
+
+@dataclass
+class Resultado:
+    unir: list = field(default_factory=list)        # (id que fica, vértices novos, [ids apagados], id do nó)
+    soltos_gerados: list = field(default_factory=list)
+    soltos_desenhados: list = field(default_factory=list)
+    conexoes: dict = field(default_factory=dict)    # id do nó -> nº de trechos ligados (depois de unir)
+
+
+def limpar(nos, trechos, tol):
+    """nos: lista de NoInfo. trechos: dict id -> (vértices, chave) onde chave = (rede, material,
+    diâmetro, PN, código do tubo): só se unem trechos de chave igual."""
+    geo = {t: list(v) for t, (v, _k) in trechos.items()}
+    chave = {t: k for t, (_v, k) in trechos.items()}
+    r = Resultado()
+    ordem = {}  # id que fica -> posição em r.unir
+
+    def pontas_em(n):
+        p = (n.x, n.y)
+        return [(t, 0 if _dist(v[0], p) <= tol else -1) for t, v in geo.items()
+                if _dist(v[0], p) <= tol or _dist(v[-1], p) <= tol]
+
+    mudou = True
+    while mudou:
+        mudou = False
+        for n in nos:
+            if not n.gerado:
+                continue
+            ps = pontas_em(n)
+            if len(ps) != 2 or ps[0][0] == ps[1][0]:
+                continue
+            (ta, ea), (tb, eb) = ps
+            if chave[ta] != chave[tb]:
+                continue
+            # algo encostado no meio de um dos dois (lateral saindo dali): o nó fica
+            p = (n.x, n.y)
+            if any(t not in (ta, tb) and any(_dist_seg(p, v[i], v[i + 1]) <= tol for i in range(len(v) - 1))
+                   for t, v in geo.items()):
+                continue
+            a = geo[ta] if ea == -1 else geo[ta][::-1]   # a termina no nó
+            b = geo[tb] if eb == 0 else geo[tb][::-1]    # b começa no nó
+            geo[ta] = a + b[1:]
+            del geo[tb]
+            if ta in ordem:
+                r.unir[ordem[ta]][1] = geo[ta]
+            else:
+                ordem[ta] = len(r.unir)
+                r.unir.append([ta, geo[ta], [], []])
+            r.unir[ordem[ta]][2].append(tb)
+            r.unir[ordem[ta]][3].append(n.id)
+            if tb in ordem:  # tb já tinha absorvido outros: passam para ta
+                antigo = r.unir[ordem.pop(tb)]
+                r.unir[ordem[ta]][2].extend(antigo[2])
+                r.unir[ordem[ta]][3].extend(antigo[3])
+                antigo[0] = None
+            nos = [m for m in nos if m.id != n.id]
+            mudou = True
+            break
+    r.unir = [tuple(u) for u in r.unir if u[0] is not None]
+
+    for n in nos:
+        p = (n.x, n.y)
+        k = len(pontas_em(n))
+        if k == 0 and any(any(_dist_seg(p, v[i], v[i + 1]) <= tol for i in range(len(v) - 1))
+                          for v in geo.values()):
+            k = 1  # encostado no meio de um trecho: não está solto (Ligar rede já avisa)
+        r.conexoes[n.id] = k
+        if k == 0:
+            (r.soltos_gerados if n.gerado else r.soltos_desenhados).append(n.id)
+    return r

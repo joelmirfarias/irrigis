@@ -15,6 +15,7 @@ from qgis.PyQt.QtWidgets import (QAction, QDialog, QDialogButtonBox, QDoubleSpin
 from . import camadas
 from .exportar import escrever_csv
 from .laterais import conexoes, gerar as gerar_laterais_geom
+from .limpeza import NoInfo, limpar as limpar_nos
 from .rede import No, Trecho, ligar, TIPO_ENTRADA, REDE_DERIVACAO, REDE_LATERAL
 
 MENU = "IrriGIS"
@@ -343,6 +344,73 @@ class IrriGIS:
         ltre.reload()
         return len(novos), ok
 
+    def _limpar_nos(self, lnos, ltre, tol_m=0.5):
+        """Une trechos iguais em nós de passagem gerados e trata nós sem conexão (ver limpeza.py).
+        Devolve (frase para o resumo ou "", ok)."""
+        ctx = QgsProject.instance().transformContext()
+        crs = ltre.crs()
+        tol = tol_m / 111320.0 if crs.isGeographic() else tol_m
+        para_trechos = QgsCoordinateTransform(lnos.crs(), crs, ctx)
+        nos, fid_no = [], {}
+        for f in lnos.getFeatures():
+            if f.geometry().isEmpty():
+                continue
+            nid = _valor(f["id"]) or f"fid{f.id()}"
+            origem = _valor(f["origem"]) if lnos.fields().indexOf("origem") >= 0 else None
+            if origem:
+                gerado = origem == "Gerado"
+            else:  # nós de versões antigas: gerado é o de tipo automático, sem nome nem observação
+                gerado = (_valor(f["tipo"]) in (None, "Ponta", "Passagem", "Junção")
+                          and not _valor(f["nome"]) and not _valor(f["obs"]))
+            p = para_trechos.transform(f.geometry().asPoint())
+            nos.append(NoInfo(nid, p.x(), p.y(), gerado))
+            fid_no[nid] = f
+        trechos, fid_tre = {}, {}
+        for f in ltre.getFeatures():
+            g = f.geometry()
+            if g.isEmpty():
+                continue
+            partes = g.asMultiPolyline() if g.isMultipart() else [g.asPolyline()]
+            if len(partes) != 1 or len(partes[0]) < 2:
+                continue
+            chave = tuple(_valor(f[k]) for k in ("rede", "material", "diametro_mm", "pn", "ref_tubo"))
+            trechos[f.id()] = ([(v.x(), v.y()) for v in partes[0]], chave)
+            fid_tre[f.id()] = f
+        r = limpar_nos(nos, trechos, tol)
+
+        ok = True
+        frases = []
+        apagar_nos = [fid_no[n].id() for u in r.unir for n in u[3]]
+        if r.unir:
+            ok &= ltre.dataProvider().changeGeometryValues(
+                {fica: QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in verts]) for fica, verts, _a, _n in r.unir})
+            if ok:
+                ok &= ltre.dataProvider().deleteFeatures([t for u in r.unir for t in u[2]])
+            frases.append(f"{len(apagar_nos)} nós de passagem sobrando foram tirados e os trechos unidos.")
+        if r.soltos_gerados:
+            resp = QMessageBox.question(
+                self.iface.mainWindow(), "IrriGIS",
+                f"{len(r.soltos_gerados)} nó(s) criados pelo IrriGIS estão sem nenhum trecho ligado "
+                "(círculo vermelho no mapa).\n\nApagar esses nós?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+            if resp == QMessageBox.Yes:
+                apagar_nos += [fid_no[n].id() for n in r.soltos_gerados]
+                frases.append(f"{len(r.soltos_gerados)} nós sem conexão apagados.")
+            else:
+                frases.append(f"{len(r.soltos_gerados)} nós gerados estão sem conexão (em vermelho).")
+        if r.soltos_desenhados:
+            frases.append(f"{len(r.soltos_desenhados)} nós desenhados estão sem conexão (em vermelho): "
+                          + ", ".join(r.soltos_desenhados[:5]) + ("…" if len(r.soltos_desenhados) > 5 else "") + ".")
+        i_con = lnos.fields().indexOf("conexoes")
+        if ok and i_con >= 0:
+            ok &= lnos.dataProvider().changeAttributeValues(
+                {fid_no[n].id(): {i_con: k} for n, k in r.conexoes.items() if fid_no[n].id() not in apagar_nos})
+        if ok and apagar_nos:
+            ok &= lnos.dataProvider().deleteFeatures(apagar_nos)
+        lnos.reload()
+        ltre.reload()
+        return " ".join(frases), ok
+
     def ligar_rede(self):
         c = self._camadas()
         if c is None:
@@ -357,6 +425,11 @@ class IrriGIS:
             QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
                                  "Não consegui dividir as derivações onde as laterais encostam. "
                                  "Confira se o arquivo .gpkg não está aberto em outro programa.")
+            return
+        frase_nos, ok_nos = self._limpar_nos(lnos, ltre, tol_m)
+        if not ok_nos:
+            QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
+                                 "Não consegui limpar os nós. Confira se o arquivo .gpkg não está aberto em outro programa.")
             return
         proj = QgsProject.instance()
         ctx = proj.transformContext()
@@ -470,6 +543,8 @@ class IrriGIS:
                 nf["cota_m"] = cota
                 nf["cota_origem"] = origem
                 nf["setor"] = setor
+                if flds.indexOf("origem") >= 0:
+                    nf["origem"] = "Gerado"
                 novos.append(nf)
             else:
                 m = mudancas_nos.setdefault(fid_no[n.id], {})
@@ -520,6 +595,8 @@ class IrriGIS:
         resumo = (f"{ligados} de {len(trechos)} trechos ligados à entrada; {len(novos)} nós criados nas pontas.")
         if cortes_lat:
             resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
+        if frase_nos:
+            resumo += " " + frase_nos
         if sem_cota:
             resumo += f"\n{sem_cota} nós sem cota (digite a cota ou escolha um MDE)."
         if avisos:
@@ -540,11 +617,17 @@ class IrriGIS:
         if c is None:
             return
         lnos, ltre = c["nos"], c["trechos"]
-        cortes_lat, ok_lat = self._conectar_laterais(ltre, float(QgsSettings().value("irrigis/tolerancia", 0.5)))
+        tol_m = float(QgsSettings().value("irrigis/tolerancia", 0.5))
+        cortes_lat, ok_lat = self._conectar_laterais(ltre, tol_m)
         if not ok_lat:
             QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
                                  "Não consegui dividir as derivações onde as laterais encostam. "
                                  "Confira se o arquivo .gpkg não está aberto em outro programa.")
+            return
+        frase_nos, ok_nos = self._limpar_nos(lnos, ltre, tol_m)
+        if not ok_nos:
+            QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
+                                 "Não consegui limpar os nós. Confira se o arquivo .gpkg não está aberto em outro programa.")
             return
         proj = QgsProject.instance()
         ctx = proj.transformContext()
@@ -599,6 +682,8 @@ class IrriGIS:
                   f"{len(mud_nos)} nós, {len(mud_set)} setores e {len(mud_tal)} talhões.")
         if cortes_lat:
             resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
+        if frase_nos:
+            resumo += " " + frase_nos
         if sem_talhao:
             self._msg(resumo + f" {sem_talhao} linhas de plantio estão fora de qualquer talhão.", Qgis.Warning)
         else:

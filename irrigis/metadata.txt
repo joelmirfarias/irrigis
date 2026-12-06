@@ -2,7 +2,7 @@
 name=IrriGIS
 qgisMinimumVersion=3.22
 description=Desenho de rede de irrigação, talhões e plantio no QGIS, rede ligada (montante e jusante), exportação CSV para planilha e folha ABNT.
-version=0.5.5
+version=0.5.6
 author=Joelmir Farias
 email=
 about=Desenha a rede de irrigação, os setores, os talhões e as linhas de plantio no QGIS, com formulários prontos. Liga as pontas dos trechos e orienta a rede da entrada para as pontas, mede comprimentos e áreas, lê a cota de um MDE, exporta tudo em CSV para o dimensionamento em planilha e monta a prancha em folha ABNT. Não realiza cálculo hidráulico.

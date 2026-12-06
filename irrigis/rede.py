@@ -14,6 +14,8 @@ TIPO_ENTRADA = "Entrada"
 TIPO_PONTA = "Ponta"
 TIPO_JUNCAO = "Junção"
 TIPO_PASSAGEM = "Passagem"
+REDE_LATERAL = "Linha lateral"
+REDE_DERIVACAO = "Derivação"
 
 
 @dataclass
@@ -31,6 +33,7 @@ class Trecho:
     inicio: tuple            # (x, y) do primeiro vértice desenhado
     fim: tuple               # (x, y) do último vértice desenhado
     vertices: list = field(default_factory=list)  # vértices internos (para achar ponta encostada no meio)
+    rede: str = ""           # Adutora, Principal, Secundária, Derivação, Linha lateral
 
 
 @dataclass
@@ -99,6 +102,24 @@ def ligar(nos, trechos, tolerancia, gerar_id):
             continue
         pontas[t.id] = (a.id, b.id)
 
+    # laterais só se ligam em derivação: lateral cuja ponta cai num nó de adutora, principal ou
+    # secundária (sem derivação ali) fica fora da rede, com aviso
+    redes_no = {}
+    for t in trechos:
+        if t.id in pontas:
+            for nid in pontas[t.id]:
+                redes_no.setdefault(nid, set()).add(t.rede)
+    for t in trechos:
+        if t.rede != REDE_LATERAL or t.id not in pontas:
+            continue
+        for nid in pontas[t.id]:
+            outras = redes_no[nid] - {REDE_LATERAL, REDE_DERIVACAO, ""}
+            if outras and REDE_DERIVACAO not in redes_no[nid]:
+                avisos.append(f"Lateral {t.id} toca a linha {sorted(outras)[0]}. Laterais só se ligam em "
+                              "derivação; ela ficou fora da rede.")
+                del pontas[t.id]
+                break
+
     # ponta encostada no meio de outro trecho: não dividimos sozinhos, só avisamos
     for t in trechos:
         if t.id not in pontas:
@@ -127,7 +148,7 @@ def ligar(nos, trechos, tolerancia, gerar_id):
         avisos.append("Há mais de um nó do tipo Entrada; a rede foi orientada a partir de cada um, nesta ordem: "
                       + ", ".join(e.id for e in entradas) + ".")
 
-    ligados = {tid: TrechoLigado(tid) for tid in pontas}
+    ligados = {t.id: TrechoLigado(t.id) for t in trechos}
     visitado_no = {}
     visitado_trecho = set()
     for e in entradas:

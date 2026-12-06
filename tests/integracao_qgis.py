@@ -91,6 +91,12 @@ pl.atualizar_projeto()
 tal = {f["id"]: f["talhao"] for f in c["plantio"].getFeatures()}
 print("talhões após atualizar:", tal)
 assert tal.get("L2") == "TL2" and tal.get("L1") == "TL1", tal
+# lateral desenhada à mão encostando no meio de uma derivação: Atualizar projeto corta a derivação ali
+add(c["trechos"], QgsGeometry.fromPolylineXY([P(500, 0), P(600, 0)]), id="D9", rede="Derivação")
+add(c["trechos"], QgsGeometry.fromPolylineXY([P(550, 0.2), P(550, 40)]), id="L9", rede="Linha lateral")
+n2 = c["trechos"].featureCount(); pl.atualizar_projeto()
+print("trechos antes/depois de conectar a lateral L9:", n2, c["trechos"].featureCount())
+assert c["trechos"].featureCount() == n2 + 1
 from irrigis.layout import create_layout
 create_layout(Iface(), "Rede de teste", "Joelmir", "A3")
 app.exitQgis()

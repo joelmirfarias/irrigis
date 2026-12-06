@@ -66,3 +66,16 @@ def test_anel_e_meio_de_trecho_e_sem_entrada():
 
     r = ligar([], [Trecho("x", (0, 0), (1, 0))], 0.1, _ids())
     assert any("Nenhum nó do tipo Entrada" in a for a in r.avisos)
+
+
+def test_lateral_so_liga_em_derivacao():
+    nos = [No("E", 0, 0, TIPO_ENTRADA)]
+    trechos = [Trecho("P1", (0, 0), (100, 0), rede="Principal"),
+               Trecho("P2", (100, 0), (200, 0), rede="Principal"),
+               Trecho("D1", (100, 0), (100, 50), rede="Derivação"),
+               Trecho("LP", (200, 0), (200, 30), rede="Linha lateral"),   # na ponta da principal: não liga
+               Trecho("LD", (100, 50), (130, 50), rede="Linha lateral")]  # na ponta da derivação: liga
+    r = ligar(nos, trechos, 0.1, _ids())
+    assert r.trechos["LD"].trecho_montante == "D1"
+    assert r.trechos["LP"].no_montante is None
+    assert any("Lateral LP toca a linha Principal" in a for a in r.avisos)

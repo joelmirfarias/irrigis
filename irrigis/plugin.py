@@ -14,8 +14,8 @@ from qgis.PyQt.QtWidgets import (QAction, QDialog, QDialogButtonBox, QDoubleSpin
 
 from . import camadas
 from .exportar import escrever_csv
-from .laterais import gerar as gerar_laterais_geom
-from .rede import No, Trecho, ligar, TIPO_ENTRADA
+from .laterais import conexoes, gerar as gerar_laterais_geom
+from .rede import No, Trecho, ligar, TIPO_ENTRADA, REDE_DERIVACAO, REDE_LATERAL
 
 MENU = "IrriGIS"
 
@@ -298,6 +298,51 @@ class IrriGIS:
         s.setValue("irrigis/mde", mde.currentLayer().id() if mde.currentLayer() else "")
         return tol.value(), mde.currentLayer()
 
+    def _conectar_laterais(self, ltre, tol_m=0.5):
+        """Onde uma lateral toca uma derivação (na ponta ou no meio dela), corta a derivação e, se
+        for o caso, a lateral, para nascer um nó ali. Devolve (nº de cortes, ok)."""
+        lat, der, feicoes = {}, {}, {}
+        for f in ltre.getFeatures():
+            rede = _valor(f["rede"])
+            if rede not in (REDE_LATERAL, REDE_DERIVACAO) or f.geometry().isEmpty():
+                continue
+            g = f.geometry()
+            partes = g.asMultiPolyline() if g.isMultipart() else [g.asPolyline()]
+            if len(partes) != 1 or len(partes[0]) < 2:
+                continue
+            chave = f.id()
+            (lat if rede == REDE_LATERAL else der)[chave] = [(v.x(), v.y()) for v in partes[0]]
+            feicoes[chave] = f
+        if not lat or not der:
+            return 0, True
+        tol = tol_m / 111320.0 if ltre.crs().isGeographic() else tol_m
+        div_d, div_l = conexoes(lat, der, tol)
+        campos = ltre.fields()
+        novos, mudar_geom = [], {}
+        for div in (div_d, div_l):
+            for fid, partes in div.items():
+                f = feicoes[fid]
+                mudar_geom[fid] = QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in partes[0]])
+                for parte in partes[1:]:
+                    nf = QgsFeature(campos)
+                    nf.setAttributes(f.attributes())
+                    if "fid" in campos.names():
+                        nf["fid"] = None
+                    nf["id"] = _novo_id()
+                    for k in ("no_montante", "no_jusante", "trecho_montante", "nivel", "ordem",
+                              "cota_montante_m", "cota_jusante_m"):
+                        nf[k] = None
+                    nf.setGeometry(QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in parte]))
+                    novos.append(nf)
+        if not novos:
+            return 0, True
+        # primeiro grava as partes novas; só se deu certo encurta os trechos originais
+        ok = ltre.dataProvider().addFeatures(novos)[0]
+        if ok:
+            ok = ltre.dataProvider().changeGeometryValues(mudar_geom)
+        ltre.reload()
+        return len(novos), ok
+
     def ligar_rede(self):
         c = self._camadas()
         if c is None:
@@ -307,6 +352,12 @@ class IrriGIS:
             return
         tol_m, mde = opcoes
         lnos, ltre, lset = c["nos"], c["trechos"], c["setores"]
+        cortes_lat, ok_lat = self._conectar_laterais(ltre, tol_m)
+        if not ok_lat:
+            QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
+                                 "Não consegui dividir as derivações onde as laterais encostam. "
+                                 "Confira se o arquivo .gpkg não está aberto em outro programa.")
+            return
         proj = QgsProject.instance()
         ctx = proj.transformContext()
         crs = ltre.crs()
@@ -361,7 +412,7 @@ class IrriGIS:
                 avisos.append(f"Trecho {tid} tem {len(partes)} partes; só a primeira foi ligada. Separe as partes.")
             linha = partes[0]
             trechos.append(Trecho(tid, (linha[0].x(), linha[0].y()), (linha[-1].x(), linha[-1].y()),
-                                  [(v.x(), v.y()) for v in linha[1:-1]]))
+                                  [(v.x(), v.y()) for v in linha[1:-1]], _valor(f["rede"]) or ""))
             fid_tre[tid] = f.id()
             geom_tre[tid] = QgsGeometry.fromPolylineXY(linha)
 
@@ -467,6 +518,8 @@ class IrriGIS:
 
         ligados = sum(1 for t in r.trechos.values() if t.no_montante)
         resumo = (f"{ligados} de {len(trechos)} trechos ligados à entrada; {len(novos)} nós criados nas pontas.")
+        if cortes_lat:
+            resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
         if sem_cota:
             resumo += f"\n{sem_cota} nós sem cota (digite a cota ou escolha um MDE)."
         if avisos:
@@ -487,6 +540,12 @@ class IrriGIS:
         if c is None:
             return
         lnos, ltre = c["nos"], c["trechos"]
+        cortes_lat, ok_lat = self._conectar_laterais(ltre, float(QgsSettings().value("irrigis/tolerancia", 0.5)))
+        if not ok_lat:
+            QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
+                                 "Não consegui dividir as derivações onde as laterais encostam. "
+                                 "Confira se o arquivo .gpkg não está aberto em outro programa.")
+            return
         proj = QgsProject.instance()
         ctx = proj.transformContext()
         crs = ltre.crs()
@@ -538,6 +597,8 @@ class IrriGIS:
         sem_talhao = sum(1 for m in mud_pla.values() if m.get(i_tal) is None)
         resumo = (f"Projeto atualizado: {len(mud_pla)} linhas de plantio, {len(mud_tre)} trechos, "
                   f"{len(mud_nos)} nós, {len(mud_set)} setores e {len(mud_tal)} talhões.")
+        if cortes_lat:
+            resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
         if sem_talhao:
             self._msg(resumo + f" {sem_talhao} linhas de plantio estão fora de qualquer talhão.", Qgis.Warning)
         else:
@@ -597,7 +658,7 @@ class IrriGIS:
         derivacoes, fid_der, avisos = {}, {}, []
         for f in ltre.getFeatures():
             g = f.geometry()
-            if g.isEmpty() or _valor(f["rede"]) == "Linha lateral":
+            if g.isEmpty() or _valor(f["rede"]) != REDE_DERIVACAO:  # laterais só nascem em derivação
                 continue
             partes = g.asMultiPolyline() if g.isMultipart() else [g.asPolyline()]
             partes = [p for p in partes if len(p) >= 2]
@@ -626,7 +687,8 @@ class IrriGIS:
             return
         if not derivacoes:
             QMessageBox.warning(self.iface.mainWindow(), "IrriGIS",
-                                "Não há trechos (que não sejam Linha lateral) para receber as laterais.")
+                                "Não há trechos de Derivação para receber as laterais.\n"
+                                "Laterais só se ligam em derivação: marque a rede desses trechos como Derivação.")
             return
 
         r = gerar_laterais_geom(plantio, derivacoes, dist_max, tol)

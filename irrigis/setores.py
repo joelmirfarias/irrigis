@@ -19,14 +19,22 @@ SECUNDARIA = "Secundária"
 PRINCIPAL = "Principal"
 
 
+# Ponta com ponta: vale a tolerância. Ponta no meio de outra linha: só um décimo dela, porque
+# com o snap a ponta cai exatamente na linha, e duas linhas paralelas desenhadas lado a lado
+# (ex.: duas secundárias a 40 cm uma da outra) não podem virar uma ligação.
+MEIO = 0.1
+
+
 def _toca(ponto, linha, tol):
-    return len(linha) >= 2 and ponto_mais_proximo(linha, ponto)[0] <= tol
+    """O ponto está numa ponta da linha (até tol) ou sobre a linha (até tol × MEIO)."""
+    if len(linha) < 2:
+        return False
+    if any(math.hypot(p[0] - ponto[0], p[1] - ponto[1]) <= tol for p in (linha[0], linha[-1])):
+        return True
+    return ponto_mais_proximo(linha, ponto)[0] <= tol * MEIO
 
 
-def _encosta(ponto, linha, tol):
-    """O ponto está na linha, ou uma ponta da linha está no ponto."""
-    return _toca(ponto, linha, tol) or any(math.hypot(p[0] - ponto[0], p[1] - ponto[1]) <= tol
-                                           for p in (linha[0], linha[-1]))
+_encosta = _toca
 
 
 def _ligadas(a, b, tol):
@@ -49,7 +57,7 @@ def cortes_por_pontas(trechos, tol):
             total = comprimento(alvo)
             for ponta in (v[0], v[-1]):
                 d, _q, s = ponto_mais_proximo(alvo, ponta)
-                if d > tol or s <= tol or total - s <= tol:
+                if d > tol * MEIO or s <= tol or total - s <= tol:
                     continue
                 lista = cortes.setdefault(aid, [])
                 if all(abs(c - s) > tol for c in lista):
@@ -116,12 +124,13 @@ def herdar(trechos, tol):
     """trechos: dict id -> (vértices, rede, setor do polígono). Devolve ({id: setor}, avisos).
     Derivação: setor do polígono. Lateral: setor da derivação onde se liga. Secundária: setor da
     derivação que fica a jusante dela (do lado oposto à principal); trecho que alimenta mais de um
-    setor (tronco) fica sem setor e sai um aviso. As outras redes ficam com o setor do polígono."""
+    setor (tronco) fica sem setor e sai um aviso. Principal e adutora ficam sem setor (servem a todos)."""
     linhas = {t: v for t, (v, _r, _s) in trechos.items() if len(v) >= 2}
     rede = {t: r for t, (_v, r, _s) in trechos.items()}
     poligono = {t: s for t, (_v, _r, s) in trechos.items()}
     der = [t for t in linhas if rede[t] == DERIVACAO]
-    setor = {t: poligono[t] for t in trechos}
+    # principal e adutora servem a todos os setores: ficam sem setor
+    setor = {t: (None if rede[t] in (PRINCIPAL, "Adutora") else poligono[t]) for t in trechos}
     avisos = []
     for t in linhas:
         if rede[t] != LATERAL:

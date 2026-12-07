@@ -73,3 +73,17 @@ def test_tronco_de_secundaria_para_dois_setores():
     setor, avisos = herdar(dados, 0.1)
     assert setor["S2"] == 3 and setor["S1"] is None
     assert "(2, 3)" in avisos[0]
+
+
+def test_secundarias_paralelas_lado_a_lado_nao_se_misturam():
+    # duas secundárias a 0,4 m uma da outra, cada uma para o seu setor (caso da Piabinha)
+    dados = {
+        "P": ([(0, 0), (300, 0)], "Principal", None),
+        "SA": ([(100, 0), (100, 50)], "Secundária", None),
+        "SB": ([(100.4, 0), (100.4, 60)], "Secundária", None),
+        "DA": ([(100, 50), (150, 50)], "Derivação", 2),
+        "DB": ([(100.4, 60), (150, 60)], "Derivação", 3),
+    }
+    setor, avisos = herdar(dados, 0.5)
+    assert setor["SA"] == 2 and setor["SB"] == 3 and avisos == []
+    assert set(cortes_por_pontas({k: (v, r) for k, (v, r, _s) in dados.items()}, 0.5)) == {"P"}

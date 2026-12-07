@@ -10,9 +10,9 @@ from qgis.PyQt.QtCore import QVariant
 
 PAPEL = "irrigis/papel"
 
-TIPOS_NO = ["Entrada", "Válvula de setor", "Junção", "Passagem", "Ponta", "Registro", "Filtro", "Hidrante",
+TIPOS_NO = ["Captação", "Bomba", "Cabeçal de controle", "Válvula de setor", "Junção", "Passagem", "Ponta", "Registro", "Filtro", "Hidrante",
             "Emissor", "Outro"]
-REDES = ["Adutora", "Principal", "Secundária", "Derivação", "Linha lateral"]
+REDES = ["Sucção", "Adutora", "Principal", "Secundária", "Derivação", "Linha lateral"]
 EMISSORES = ["Gotejador", "Microaspersor", "Aspersor", "Outro"]
 MATERIAIS = ["PVC", "PEAD", "PEBD", "Aço galvanizado", "Outro"]
 ORIGEM_COTA = ["Digitada", "MDE"]
@@ -27,12 +27,13 @@ ROTULOS = {"Válvula de setor": "Cavalete (válvula de setor)"}
 
 # estilo: tipo de nó -> (cor, tamanho, símbolo); rede -> (cor, espessura). Têm de cobrir TIPOS_NO e REDES
 # (tests/test_estilos.py confere), senão o valor cai em "Sem tipo"/"Sem rede".
-CORES_NO = {"Entrada": ("#d32f2f", "4.0", "square"), "Válvula de setor": ("#7b1fa2", "3.2", "diamond"),
+CORES_NO = {"Captação": ("#0277bd", "4.4", "hexagon"), "Bomba": ("#d32f2f", "4.0", "square"),
+            "Cabeçal de controle": ("#455a64", "3.6", "square"), "Válvula de setor": ("#7b1fa2", "3.2", "diamond"),
             "Junção": ("#1565c0", "2.6", "circle"), "Ponta": ("#2e7d32", "2.2", "circle"),
             "Passagem": ("#607d8b", "1.8", "circle"), "Registro": ("#ef6c00", "2.8", "triangle"),
             "Filtro": ("#00838f", "2.8", "pentagon"), "Hidrante": ("#ad1457", "2.8", "star"),
             "Emissor": ("#43a047", "2.0", "circle"), "Outro": ("#9e9e9e", "2.2", "circle")}
-CORES_REDE = {"Adutora": ("#c62828", "1.4"), "Principal": ("#1565c0", "1.0"),
+CORES_REDE = {"Sucção": ("#4e342e", "1.4"), "Adutora": ("#c62828", "1.4"), "Principal": ("#1565c0", "1.0"),
               "Secundária": ("#6a1b9a", "0.9"), "Derivação": ("#00897b", "0.8"),
               "Linha lateral": ("#81c784", "0.4")}
 
@@ -48,6 +49,7 @@ ESQUEMA = {
             ("vazao_lh", QVariant.Double, "Vazão (L/h)", None),
             ("cota_m", QVariant.Double, "Cota (m)", None),
             ("cota_origem", QVariant.String, "Origem da cota", ORIGEM_COTA),
+            ("nivel_agua_m", QVariant.Double, "Cota do nível da água (m) - só captação", None),
             ("setor", QVariant.Int, "Setor", "ro"),
             ("origem", QVariant.String, "Origem", ORIGEM_NO),
             ("conexoes", QVariant.Int, "Trechos ligados", "ro"),
@@ -255,6 +257,11 @@ def formulario_em_dia(camada, chave):
     3 casas (área com 4), sem mexer no resto."""
     if camada is None or chave not in ESQUEMA:
         return
+    garantir_campos(camada, chave)
+    for nome, _t, alias, _op in ESQUEMA[chave]["campos"]:
+        i = camada.fields().indexOf(nome)
+        if i >= 0 and not camada.attributeAlias(i):
+            camada.setFieldAlias(i, alias)
     i = camada.fields().indexOf("fid")
     if i >= 0 and camada.editorWidgetSetup(i).type() != "Hidden":
         camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Hidden", {}))
@@ -281,10 +288,9 @@ def estilo_em_dia(camada, chave):
     rotulo_velho = any(ROTULOS.get(k, k) not in rotulos for k in esperado if k in tem)
     if not faltam and not rotulo_velho:
         return False
-    if chave == "nos":
-        i = camada.fields().indexOf("tipo")
-        if i >= 0:
-            camada.setEditorWidgetSetup(i, _lista(TIPOS_NO))
+    i = camada.fields().indexOf("tipo" if chave == "nos" else "rede")
+    if i >= 0:
+        camada.setEditorWidgetSetup(i, _lista(TIPOS_NO if chave == "nos" else REDES))
     _estilo(camada, chave)
     camada.triggerRepaint()
     return True

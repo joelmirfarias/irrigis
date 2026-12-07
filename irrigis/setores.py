@@ -161,13 +161,13 @@ def herdar(trechos, tol):
     """trechos: dict id -> (vértices, rede, setor do polígono). Devolve ({id: setor}, avisos).
     Derivação: setor do polígono. Lateral: setor da derivação onde se liga. Secundária: setor da
     derivação que fica a jusante dela (do lado oposto à principal); trecho que alimenta mais de um
-    setor (tronco) fica sem setor e sai um aviso. Principal e adutora ficam sem setor (servem a todos)."""
+    setor (tronco) fica sem setor e sai um aviso. Principal, adutora e sucção ficam sem setor (servem a todos)."""
     linhas = {t: v for t, (v, _r, _s) in trechos.items() if len(v) >= 2}
     rede = {t: r for t, (_v, r, _s) in trechos.items()}
     poligono = {t: s for t, (_v, _r, s) in trechos.items()}
     der = [t for t in linhas if rede[t] == DERIVACAO]
     # principal e adutora servem a todos os setores: ficam sem setor
-    setor = {t: (None if rede[t] in (PRINCIPAL, "Adutora") else poligono[t]) for t in trechos}
+    setor = {t: (None if rede[t] in (PRINCIPAL, "Adutora", "Sucção") else poligono[t]) for t in trechos}
     avisos = []
     for t in linhas:
         if rede[t] != LATERAL:

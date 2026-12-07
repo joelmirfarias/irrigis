@@ -16,7 +16,8 @@ from . import camadas
 from .exportar import escrever_csv
 from .laterais import conexoes, gerar as gerar_laterais_geom
 from .limpeza import NoInfo, limpar as limpar_nos
-from .rede import No, Trecho, ligar, TIPO_ENTRADA, REDE_DERIVACAO, REDE_LATERAL
+from .rede import (No, Trecho, ligar, TIPO_ENTRADA, TIPO_CAPTACAO, TIPO_BOMBA, REDE_DERIVACAO,
+                   REDE_LATERAL)
 from . import setores as regras_setor
 
 MENU = "IrriGIS"
@@ -200,6 +201,13 @@ class IrriGIS:
                     return None
                 v.commitChanges()
         camadas.vincular_talhao(c.get("plantio"), c.get("talhoes"))
+        # versões até 0.5.11 marcavam a bomba como "Entrada": vira Bomba
+        lnos = c.get("nos")
+        i_tipo = lnos.fields().indexOf("tipo") if lnos is not None else -1
+        if i_tipo >= 0:
+            velhos = {f.id(): {i_tipo: TIPO_BOMBA} for f in lnos.getFeatures() if _valor(f["tipo"]) == TIPO_ENTRADA}
+            if velhos and lnos.dataProvider().changeAttributeValues(velhos):
+                lnos.reload()
         for chave in camadas.ORDEM_CAMADAS:
             camadas.estilo_em_dia(c.get(chave), chave)
             camadas.formulario_em_dia(c.get(chave), chave)
@@ -237,7 +245,7 @@ class IrriGIS:
         if erro:
             QMessageBox.critical(self.iface.mainWindow(), "IrriGIS", erro)
             return
-        self._msg("Projeto criado. Desenhe a rede e marque o nó da bomba como Entrada.", Qgis.Success)
+        self._msg("Projeto criado. Desenhe a rede a partir da captação: marque um nó como Captação e outro como Bomba.", Qgis.Success)
 
     def abrir_projeto(self):
         s = QgsSettings()
@@ -589,11 +597,17 @@ class IrriGIS:
             fid_tre[tid] = f.id()
             geom_tre[tid] = QgsGeometry.fromPolylineXY(linha)
 
-        if not any(n.tipo == TIPO_ENTRADA for n in nos):
+        if not any(n.tipo in (TIPO_CAPTACAO, TIPO_BOMBA) for n in nos):
             QMessageBox.warning(self.iface.mainWindow(), "IrriGIS",
-                                "Nenhum nó está marcado como Entrada.\n"
-                                "Desenhe um nó na bomba (ou captação) e escolha o tipo Entrada.")
+                                "Nenhum nó está marcado como Captação.\n"
+                                "A rede começa na captação: desenhe um nó nela e escolha o tipo Captação. "
+                                "Depois desenhe a sucção até o nó da Bomba.")
             return
+        if lnos.fields().indexOf("nivel_agua_m") >= 0:
+            for f in lnos.getFeatures():
+                if _valor(f["tipo"]) == TIPO_CAPTACAO and _valor(f["nivel_agua_m"]) is None:
+                    avisos.append(f"Captação {_valor(f['id']) or f.id()}: digite a cota do nível da água (m) "
+                                  "no formulário do nó (a cota do MDE é a do terreno, não a da água).")
 
         r = ligar(nos, trechos, tol, _novo_id)
         avisos.extend(r.avisos)
@@ -1006,7 +1020,7 @@ class IrriGIS:
             return {"x": p.x() if p else None, "y": p.y() if p else None}
         colunas_n = [(k, a) for k, _t, a, _o in camadas.ESQUEMA["nos"]["campos"]] + [("x", "X"), ("y", "Y")]
         ln = linhas(lnos, xy)
-        ln.sort(key=lambda d: (d.get("tipo") != TIPO_ENTRADA, str(d.get("id"))))
+        ln.sort(key=lambda d: ({TIPO_CAPTACAO: 0, TIPO_BOMBA: 1}.get(d.get("tipo"), 2), str(d.get("id"))))
 
         arquivos = [("irrigis_trechos.csv", colunas_t, lt), ("irrigis_nos.csv", colunas_n, ln)]
         extras = []

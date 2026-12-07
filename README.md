@@ -22,6 +22,8 @@ O IrriGIS **desenha** a rede de irrigação, os setores, os talhões e as linhas
 | **Exportar CSV** | Grava um CSV por camada na pasta escolhida. |
 | **Folha ABNT** | Cria um layout (A4, A3 ou A2, paisagem) com moldura, mapa, legenda, escala e carimbo. |
 
+**Ordem da rede** (desde 0.6.0). A água sai da **Captação** (nó; digite nele a cota do nível da água), passa pela **Sucção** (trecho) até a **Bomba** (nó), segue pela **Adutora** até o **Cabeçal de controle** (nó), pela **Principal** até os cavaletes, e daí pela Secundária, Derivação e Linha lateral. Ligar rede orienta tudo a partir da captação; sem captação, a partir da bomba (com aviso). Ele só avisa, sem mudar nada, quando a ordem é quebrada: trecho que não é sucção antes da bomba, sucção depois da bomba, bomba sem sucção, falta de bomba, falta de cabeçal entre adutora e principal, ou secundária/derivação saindo direto da sucção ou da adutora. Sucção, adutora e principal ficam sem setor. Projetos antigos: o nó *Entrada* vira *Bomba* sozinho ao rodar Ligar rede ou Atualizar projeto.
+
 **Laterais só se ligam em derivação.** Onde uma lateral toca uma derivação (na ponta ou no meio dela), Ligar rede e Atualizar projeto cortam a derivação ali; se a lateral cruza a derivação, ela também é cortada. Lateral que encosta em adutora, principal ou secundária não se liga nela: se a outra ponta está numa derivação, a lateral fica ligada só por essa ponta; se não, fica fora da rede, com aviso. A limpeza de nós também ignora a ponta de lateral parada num nó da principal, e o trecho da principal cortado ali é unido de novo. Gerar laterais só usa trechos de Derivação.
 
 **Setores e cavaletes** (Ligar rede e Atualizar projeto; o IrriGIS trata só gotejamento). A derivação pega o setor do polígono de setor onde está. A lateral herda o setor da derivação onde está ligada, e a secundária herda o setor da derivação que ela alimenta, a jusante (não o do polígono); trecho de secundária que alimenta mais de um setor fica sem setor, com aviso. Principal e adutora ficam sem setor, porque servem a todos. Onde uma secundária ou derivação encosta numa principal, a principal é cortada ali, e no Ligar rede esse nó vira *Cavalete (válvula de setor)*; derivação que encosta no meio de uma secundária também a corta. O trecho de derivação sem lateral que vai do cavalete até a primeira lateral passa sozinho a Secundária. Derivação fora de todo polígono de setor fica em vermelho (*Derivação fora do setor*), com aviso. O nó onde uma lateral sai da derivação é Junção, mesmo o da última lateral (Ponta, Passagem e Junção são refeitos a cada Ligar rede; os outros tipos de nó ficam como você escolheu). A derivação que passa da última lateral do setor é aparada nessa lateral (só quando já está ligada a principal ou secundária e tem laterais). Ponta encostada no meio de outra linha só conta até um décimo da tolerância (o snap põe a ponta exatamente na linha); assim, linhas paralelas desenhadas lado a lado não se ligam por engano.
@@ -30,14 +32,14 @@ O IrriGIS **desenha** a rede de irrigação, os setores, os talhões e as linhas
 
 Quando Ligar rede liga uma ponta a um nó que está a até a tolerância dela, a ponta é levada para cima do nó, para o desenho mostrar a ligação (o comprimento muda no máximo a tolerância).
 
-Ligar rede avisa, sem corrigir sozinho, quando encontra: trecho solto, anel (malha), ponta encostada no meio de outro trecho (divida o trecho nesse ponto), nó sem trecho ou falta do nó Entrada.
+Ligar rede avisa, sem corrigir sozinho, quando encontra: trecho solto, anel (malha), ponta encostada no meio de outro trecho (divida o trecho nesse ponto), nó sem trecho ou falta do nó Captação.
 A cota digitada à mão nunca é trocada pelo MDE, e o tipo de nó escolhido pelo usuário nunca é trocado.
 
 ## Camadas
 | Camada | Geometria | Atributos (os em *itálico* o plugin preenche) |
 |---|---|---|
-| Nós | ponto | id, tipo (Entrada, Válvula de setor, Junção, Passagem, Ponta, Registro, Filtro, Hidrante, Emissor, Outro), nome, diâmetro (mm), vazão (L/h), cota (m), origem da cota, *setor*, observação |
-| Trechos | linha | id, rede (Adutora, Principal, Secundária, Derivação, Linha lateral), código do tubo, material, diâmetro (mm), PN, vazão própria (L/h), *setor*, *comprimento*, *nó de montante*, *nó de jusante*, *trecho de montante*, *nível*, *ordem de cálculo*, *cotas de montante e jusante*, observação |
+| Nós | ponto | id, tipo (Captação, Bomba, Cabeçal de controle, Válvula de setor, Junção, Passagem, Ponta, Registro, Filtro, Hidrante, Emissor, Outro), nome, diâmetro (mm), vazão (L/h), cota (m), origem da cota, cota do nível da água (m, só na captação), *setor*, observação |
+| Trechos | linha | id, rede (Sucção, Adutora, Principal, Secundária, Derivação, Linha lateral), código do tubo, material, diâmetro (mm), PN, vazão própria (L/h), *setor*, *comprimento*, *nó de montante*, *nó de jusante*, *trecho de montante*, *nível*, *ordem de cálculo*, *cotas de montante e jusante*, observação |
 | Setores | polígono | número, nome, vazão (m³/h), pressão de serviço (m.c.a.), *área (ha)*, observação |
 | Talhões | polígono | id, nome, cultura, espaçamentos, dados do emissor (tipo, espaçamento, vazão nominal, pressão de serviço, diâmetro interno, k, x), *área (ha)*, observação |
 | Linhas de plantio | linha | id, *talhão* (pego sozinho ao desenhar a linha sobre um talhão), *comprimento*, observação. Cultura e espaçamentos ficam no talhão; o CSV da linha traz os do talhão dela. |
@@ -57,7 +59,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.5.11. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.6.0. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

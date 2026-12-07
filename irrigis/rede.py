@@ -10,7 +10,10 @@ from collections import deque
 from dataclasses import dataclass, field
 import math
 
-TIPO_ENTRADA = "Entrada"
+TIPO_CAPTACAO = "Captação"    # início da rede (Joelmir, 07/12/2026): a água sai daqui
+TIPO_BOMBA = "Bomba"
+TIPO_CABECAL = "Cabeçal de controle"
+TIPO_ENTRADA = "Entrada"      # versões até 0.5.11; o plugin troca por Bomba
 TIPO_PONTA = "Ponta"
 TIPO_JUNCAO = "Junção"
 TIPO_PASSAGEM = "Passagem"
@@ -18,6 +21,8 @@ REDE_LATERAL = "Linha lateral"
 REDE_DERIVACAO = "Derivação"
 REDE_PRINCIPAL = "Principal"
 REDE_SECUNDARIA = "Secundária"
+REDE_SUCCAO = "Sucção"
+REDE_ADUTORA = "Adutora"
 TIPO_VALVULA = "Válvula de setor"   # cavalete
 
 
@@ -36,7 +41,7 @@ class Trecho:
     inicio: tuple            # (x, y) do primeiro vértice desenhado
     fim: tuple               # (x, y) do último vértice desenhado
     vertices: list = field(default_factory=list)  # vértices internos (para achar ponta encostada no meio)
-    rede: str = ""           # Adutora, Principal, Secundária, Derivação, Linha lateral
+    rede: str = ""           # Sucção, Adutora, Principal, Secundária, Derivação, Linha lateral
 
 
 @dataclass
@@ -75,7 +80,7 @@ def _dist_ponto_segmento(p, a, b):
 def ligar(nos, trechos, tolerancia, gerar_id):
     """Liga a rede.
 
-    nos: lista de No já desenhados (pelo menos um com tipo Entrada).
+    nos: lista de No já desenhados (de preferência um Captação; sem ela, a rede começa na Bomba).
     trechos: lista de Trecho.
     tolerancia: distância máxima (unidades do mapa) para considerar duas pontas no mesmo lugar.
     gerar_id: função sem argumentos que devolve um id novo para nó criado.
@@ -164,11 +169,18 @@ def ligar(nos, trechos, tolerancia, gerar_id):
         adj.setdefault(a, []).append((tid, b))
         adj.setdefault(b, []).append((tid, a))
 
-    entradas = [n for n in lista if n.tipo == TIPO_ENTRADA]
+    # a rede começa na captação (Joelmir, 07/12/2026); sem captação, começa na bomba
+    entradas = [n for n in lista if n.tipo == TIPO_CAPTACAO]
     if not entradas:
-        avisos.append("Nenhum nó do tipo Entrada. Marque o nó da bomba ou da captação como Entrada.")
+        entradas = [n for n in lista if n.tipo in (TIPO_BOMBA, TIPO_ENTRADA)]
+        if entradas:
+            avisos.append("Nenhum nó do tipo Captação: a rede foi orientada a partir da bomba. "
+                          "Desenhe a captação e a sucção até a bomba.")
+        else:
+            avisos.append("Nenhum nó do tipo Captação. Marque o nó da captação como Captação "
+                          "e o da bomba como Bomba.")
     elif len(entradas) > 1:
-        avisos.append("Há mais de um nó do tipo Entrada; a rede foi orientada a partir de cada um, nesta ordem: "
+        avisos.append("Há mais de uma captação; a rede foi orientada a partir de cada uma, nesta ordem: "
                       + ", ".join(e.id for e in entradas) + ".")
 
     ligados = {t.id: TrechoLigado(t.id) for t in trechos}
@@ -176,7 +188,7 @@ def ligar(nos, trechos, tolerancia, gerar_id):
     visitado_trecho = set()
     for e in entradas:
         if e.id in visitado_no:
-            avisos.append(f"Entrada {e.id} já está ligada a outra entrada pela rede.")
+            avisos.append(f"O nó {e.id} ({e.tipo}) já está ligado a outro início de rede.")
             continue
         visitado_no[e.id] = 0
         fila = deque([(e.id, None)])
@@ -198,12 +210,14 @@ def ligar(nos, trechos, tolerancia, gerar_id):
                     visitado_no[viz] = tl.nivel
                     fila.append((viz, tid))
 
+    _conferir_ordem(lista, trechos, ligados, entradas, avisos)
+
     for tid in pontas:
         if tid not in visitado_trecho:
             avisos.append(f"Trecho {tid} não está ligado à entrada.")
 
     # tipo dos nós: Ponta, Passagem e Junção vêm da geometria e são refeitos a cada ligação;
-    # os outros tipos (Entrada, Registro, Filtro...) foram escolhidos pelo usuário e ficam
+    # os outros tipos (Captação, Bomba, Registro, Filtro...) foram escolhidos pelo usuário e ficam
     rede_de = {t.id: t.rede for t in trechos}
     automaticos = ("", TIPO_PONTA, TIPO_PASSAGEM, TIPO_JUNCAO)
     for n in lista:
@@ -229,6 +243,14 @@ def ligar(nos, trechos, tolerancia, gerar_id):
         if (REDE_PRINCIPAL in redes and redes & {REDE_SECUNDARIA, REDE_DERIVACAO}
                 and n.tipo in ("", TIPO_PONTA, TIPO_PASSAGEM, TIPO_JUNCAO)):
             n.tipo = TIPO_VALVULA
+
+    # secundária ou derivação saindo direto da sucção ou da adutora: falta cabeçal e principal
+    for n in lista:
+        redes = {rede_de[tid] for tid, _v in adj.get(n.id, [])}
+        if redes & {REDE_SUCCAO, REDE_ADUTORA} and redes & {REDE_SECUNDARIA, REDE_DERIVACAO}:
+            avisos.append(f"No nó {n.id}, uma secundária ou derivação sai direto da "
+                          f"{sorted(redes & {REDE_SUCCAO, REDE_ADUTORA})[0].lower()}. "
+                          "O setor deve sair da principal, depois do cabeçal de controle.")
 
     for n in lista:
         if not n.novo and n.id not in adj:
@@ -257,3 +279,33 @@ def ligar(nos, trechos, tolerancia, gerar_id):
 
     pos_ordem(None)
     return Resultado(todos, ligados, avisos)
+
+
+def _conferir_ordem(lista, trechos, ligados, entradas, avisos):
+    """Ordem da água: captação -> sucção -> bomba -> adutora -> cabeçal -> principal.
+    Só avisa; não muda nada."""
+    if not entradas or entradas[0].tipo != TIPO_CAPTACAO:
+        return
+    tipo = {n.id: n.tipo for n in lista}
+    rede_de = {t.id: t.rede for t in trechos}
+    # depois_da_bomba[nó]: a água já passou por uma bomba ao chegar nesse nó
+    depois = {e.id: False for e in entradas}
+    for tl in sorted((t for t in ligados.values() if t.no_montante is not None), key=lambda t: t.nivel):
+        passou = depois.get(tl.no_montante, False) or tipo.get(tl.no_montante) in (TIPO_BOMBA, TIPO_ENTRADA)
+        depois.setdefault(tl.no_jusante, passou)
+        rede = rede_de.get(tl.id, "")
+        if rede == REDE_SUCCAO and passou:
+            avisos.append(f"Trecho {tl.id} é Sucção, mas fica depois da bomba.")
+        elif rede and rede != REDE_SUCCAO and not passou:
+            avisos.append(f"Trecho {tl.id} ({rede}) fica antes da bomba. Entre a captação e a bomba "
+                          "só vai sucção; confira o tipo do trecho ou marque o nó da bomba.")
+    bombas = [n for n in lista if n.tipo in (TIPO_BOMBA, TIPO_ENTRADA)]
+    if not bombas and any(rede_de.values()):
+        avisos.append("Nenhum nó do tipo Bomba. Marque o nó onde a sucção termina como Bomba.")
+    for b in bombas:
+        chega = [t for t in ligados.values() if t.no_jusante == b.id]
+        if chega and all(rede_de.get(t.id) != REDE_SUCCAO for t in chega):
+            avisos.append(f"A bomba {b.id} não recebe sucção da captação.")
+    redes = set(rede_de.values())
+    if REDE_ADUTORA in redes and REDE_PRINCIPAL in redes and not any(n.tipo == TIPO_CABECAL for n in lista):
+        avisos.append("Nenhum nó do tipo Cabeçal de controle entre a adutora e a principal.")

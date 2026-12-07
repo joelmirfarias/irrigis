@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from irrigis.setores import aparar, cortes_por_pontas, herdar
-from irrigis.rede import No, Trecho, ligar, TIPO_ENTRADA
+from irrigis.rede import No, Trecho, ligar, TIPO_CAPTACAO
 
 
 def _rede():
@@ -52,7 +52,7 @@ def test_secundaria_com_dois_setores_fica_sem_setor():
 
 
 def test_no_da_secundaria_na_principal_vira_cavalete():
-    nos = [No("E", 0, 0, TIPO_ENTRADA)]
+    nos = [No("E", 0, 0, TIPO_CAPTACAO)]
     trechos = [Trecho("P1", (0, 0), (100, 0), rede="Principal"),
                Trecho("P2", (100, 0), (300, 0), rede="Principal"),
                Trecho("S", (100, 0), (100, 50), rede="Secundária")]
@@ -107,7 +107,7 @@ def test_trecho_entre_cavalete_e_derivacao_vira_secundaria():
 
 
 def test_ultima_lateral_na_ponta_da_derivacao_e_juncao():
-    nos = [No("E", 0, 0, TIPO_ENTRADA)]
+    nos = [No("E", 0, 0, TIPO_CAPTACAO)]
     trechos = [Trecho("P", (0, 0), (100, 0), rede="Principal"),
                Trecho("D", (100, 0), (100, 50), rede="Derivação"),
                Trecho("L", (100, 50), (150, 50), rede="Linha lateral")]

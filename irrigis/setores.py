@@ -65,6 +65,26 @@ def cortes_por_pontas(trechos, tol):
     return {aid: dividir(trechos[aid][0], sorted(c)) for aid, c in cortes.items()}
 
 
+def cortes_por_nos(trechos, pontos, tol):
+    """trechos: dict id -> (vértices, rede); pontos: lista de (x, y) dos nós desenhados à mão com
+    tipo escolhido (bomba, filtro, registro...). Nó sobre o meio de um trecho (até tol × MEIO)
+    corta o trecho ali, para a peça ficar ligada entre os dois pedaços. Laterais não são cortadas.
+    Devolve dict id -> partes, só dos trechos que precisam ser cortados."""
+    cortes = {}
+    for tid, (v, rede) in trechos.items():
+        if rede == LATERAL or len(v) < 2:
+            continue
+        total = comprimento(v)
+        for p in pontos:
+            d, _q, s = ponto_mais_proximo(v, p)
+            if d > tol * MEIO or s <= tol or total - s <= tol:
+                continue
+            lista = cortes.setdefault(tid, [])
+            if all(abs(c - s) > tol for c in lista):
+                lista.append(s)
+    return {tid: dividir(trechos[tid][0], sorted(c)) for tid, c in cortes.items()}
+
+
 def _grupos(ids, linhas, tol):
     """Componentes ligados entre as linhas dadas (ids)."""
     ids = list(ids)

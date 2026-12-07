@@ -17,6 +17,7 @@ from .exportar import escrever_csv
 from .laterais import conexoes, gerar as gerar_laterais_geom
 from .limpeza import NoInfo, limpar as limpar_nos
 from .rede import No, Trecho, ligar, TIPO_ENTRADA, REDE_DERIVACAO, REDE_LATERAL
+from . import setores as regras_setor
 
 MENU = "IrriGIS"
 
@@ -160,6 +161,8 @@ class IrriGIS:
     def _vincular(self, *_):
         try:
             camadas.vincular_talhao(camadas.achar("plantio"), camadas.achar("talhoes"))
+            for chave in ("nos", "trechos"):
+                camadas.estilo_em_dia(camadas.achar(chave), chave)
         except Exception:
             pass
 
@@ -196,6 +199,8 @@ class IrriGIS:
                     return None
                 v.commitChanges()
         camadas.vincular_talhao(c.get("plantio"), c.get("talhoes"))
+        for chave in ("nos", "trechos"):
+            camadas.estilo_em_dia(c.get(chave), chave)
         return c
 
     # ------------------------------------------------------------------ novo projeto
@@ -344,6 +349,78 @@ class IrriGIS:
         ltre.reload()
         return len(novos), ok
 
+    def _linhas(self, ltre):
+        """Trechos de uma parte só: fid -> (vértices, rede), e as feições."""
+        linhas, feicoes = {}, {}
+        for f in ltre.getFeatures():
+            g = f.geometry()
+            if g.isEmpty():
+                continue
+            partes = g.asMultiPolyline() if g.isMultipart() else [g.asPolyline()]
+            if len(partes) != 1 or len(partes[0]) < 2:
+                continue
+            linhas[f.id()] = ([(v.x(), v.y()) for v in partes[0]], _valor(f["rede"]))
+            feicoes[f.id()] = f
+        return linhas, feicoes
+
+    def _gravar_divisoes(self, ltre, feicoes, div):
+        """Grava as partes de cada trecho dividido: a primeira fica no trecho, as outras viram
+        trechos novos com os mesmos atributos. Devolve (nº de partes novas, ok)."""
+        campos = ltre.fields()
+        novos, mudar_geom = [], {}
+        for fid, partes in div.items():
+            f = feicoes[fid]
+            mudar_geom[fid] = QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in partes[0]])
+            for parte in partes[1:]:
+                nf = QgsFeature(campos)
+                nf.setAttributes(f.attributes())
+                if "fid" in campos.names():
+                    nf["fid"] = None
+                nf["id"] = _novo_id()
+                for k in ("no_montante", "no_jusante", "trecho_montante", "nivel", "ordem",
+                          "cota_montante_m", "cota_jusante_m"):
+                    if campos.indexOf(k) >= 0:
+                        nf[k] = None
+                nf.setGeometry(QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in parte]))
+                novos.append(nf)
+        if not novos:
+            return 0, True
+        ok = ltre.dataProvider().addFeatures(novos)[0]
+        if ok:
+            ok = ltre.dataProvider().changeGeometryValues(mudar_geom)
+        ltre.reload()
+        return len(novos), ok
+
+    def _ligar_redes(self, ltre, tol_m=0.5):
+        """Corta a principal onde uma secundária ou derivação encosta (cavalete) e a secundária
+        onde uma derivação encosta; depois apara a derivação que passa da última lateral.
+        Devolve (nº de cortes, nº de pedaços aparados, ok)."""
+        tol = tol_m / 111320.0 if ltre.crs().isGeographic() else tol_m
+        linhas, feicoes = self._linhas(ltre)
+        n_cortes, ok = self._gravar_divisoes(ltre, feicoes, regras_setor.cortes_por_pontas(linhas, tol))
+        if not ok:
+            return n_cortes, 0, False
+        linhas, _f = self._linhas(ltre)
+        apagar = regras_setor.aparar(linhas, tol)
+        if apagar:
+            ok = ltre.dataProvider().deleteFeatures(apagar)
+            ltre.reload()
+        return n_cortes, len(apagar), ok
+
+    def _setor_trechos(self, ltre, setor_em, tol_m=0.5):
+        """Setor de cada trecho (fid -> setor) pelas regras de setores.py, e avisos."""
+        tol = tol_m / 111320.0 if ltre.crs().isGeographic() else tol_m
+        dados = {}
+        for f in ltre.getFeatures():
+            g = f.geometry()
+            if g.isEmpty():
+                continue
+            partes = g.asMultiPolyline() if g.isMultipart() else [g.asPolyline()]
+            meio = g.interpolate(g.length() / 2.0)
+            dados[f.id()] = ([(v.x(), v.y()) for v in partes[0]] if partes else [], _valor(f["rede"]),
+                             setor_em(meio) if not meio.isEmpty() else None)
+        return regras_setor.herdar(dados, tol)
+
     def _limpar_nos(self, lnos, ltre, tol_m=0.5):
         """Une trechos iguais em nós de passagem gerados e trata nós sem conexão (ver limpeza.py).
         Devolve (frase para o resumo ou "", ok)."""
@@ -424,6 +501,12 @@ class IrriGIS:
         if not ok_lat:
             QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
                                  "Não consegui dividir as derivações onde as laterais encostam. "
+                                 "Confira se o arquivo .gpkg não está aberto em outro programa.")
+            return
+        cortes_red, aparados, ok_red = self._ligar_redes(ltre, tol_m)
+        if not ok_red:
+            QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
+                                 "Não consegui cortar ou aparar as linhas. "
                                  "Confira se o arquivo .gpkg não está aberto em outro programa.")
             return
         frase_nos, ok_nos = self._limpar_nos(lnos, ltre, tol_m)
@@ -553,6 +636,8 @@ class IrriGIS:
                 m[i_orig] = origem
                 m[i_set] = setor
 
+        setor_tre, avisos_setor = self._setor_trechos(ltre, setor_em, tol_m)
+        avisos.extend(avisos_setor)
         tf = ltre.fields()
         col = {k: tf.indexOf(k) for k in ("setor", "comprimento_m", "no_montante", "no_jusante", "trecho_montante",
                                           "nivel", "ordem", "cota_montante_m", "cota_jusante_m")}
@@ -561,8 +646,7 @@ class IrriGIS:
             tl = r.trechos.get(tid)
             m = mudancas_tre.setdefault(fid, {})
             m[col["comprimento_m"]] = da.measureLength(g)
-            meio = g.interpolate(g.length() / 2.0)
-            m[col["setor"]] = setor_em(meio) if not meio.isEmpty() else None
+            m[col["setor"]] = setor_tre.get(fid)
             m[col["no_montante"]] = tl.no_montante if tl else None
             m[col["no_jusante"]] = tl.no_jusante if tl else None
             m[col["trecho_montante"]] = tl.trecho_montante if tl else None
@@ -595,6 +679,10 @@ class IrriGIS:
         resumo = (f"{ligados} de {len(trechos)} trechos ligados à entrada; {len(novos)} nós criados nas pontas.")
         if cortes_lat:
             resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
+        if cortes_red:
+            resumo += f" {cortes_red} cortes onde secundária ou derivação encosta (cavalete)."
+        if aparados:
+            resumo += f" {aparados} pedaços de derivação depois da última lateral foram aparados."
         if frase_nos:
             resumo += " " + frase_nos
         if sem_cota:
@@ -624,6 +712,12 @@ class IrriGIS:
                                  "Não consegui dividir as derivações onde as laterais encostam. "
                                  "Confira se o arquivo .gpkg não está aberto em outro programa.")
             return
+        cortes_red, aparados, ok_red = self._ligar_redes(ltre, tol_m)
+        if not ok_red:
+            QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
+                                 "Não consegui cortar ou aparar as linhas. "
+                                 "Confira se o arquivo .gpkg não está aberto em outro programa.")
+            return
         frase_nos, ok_nos = self._limpar_nos(lnos, ltre, tol_m)
         if not ok_nos:
             QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
@@ -649,14 +743,13 @@ class IrriGIS:
             g.transform(para_trechos)
             mud_nos[f.id()] = {i_set: setor_em(g)}
         col_set, col_comp = ltre.fields().indexOf("setor"), ltre.fields().indexOf("comprimento_m")
+        setor_tre, avisos_setor = self._setor_trechos(ltre, setor_em, tol_m)
         mud_tre = {}
         for f in ltre.getFeatures():
             g = f.geometry()
             if g.isEmpty():
                 continue
-            meio = g.interpolate(g.length() / 2.0)
-            mud_tre[f.id()] = {col_comp: da.measureLength(g),
-                               col_set: setor_em(meio) if not meio.isEmpty() else None}
+            mud_tre[f.id()] = {col_comp: da.measureLength(g), col_set: setor_tre.get(f.id())}
 
         ok = True
         ok &= lnos.dataProvider().changeAttributeValues(mud_nos) if mud_nos else True
@@ -682,8 +775,14 @@ class IrriGIS:
                   f"{len(mud_nos)} nós, {len(mud_set)} setores e {len(mud_tal)} talhões.")
         if cortes_lat:
             resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
+        if cortes_red:
+            resumo += f" {cortes_red} cortes onde secundária ou derivação encosta (cavalete)."
+        if aparados:
+            resumo += f" {aparados} pedaços de derivação depois da última lateral foram aparados."
         if frase_nos:
             resumo += " " + frase_nos
+        if avisos_setor:
+            resumo += " " + " ".join(avisos_setor)
         if sem_talhao:
             self._msg(resumo + f" {sem_talhao} linhas de plantio estão fora de qualquer talhão.", Qgis.Warning)
         else:

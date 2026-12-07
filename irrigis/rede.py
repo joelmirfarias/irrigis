@@ -16,6 +16,9 @@ TIPO_JUNCAO = "Junção"
 TIPO_PASSAGEM = "Passagem"
 REDE_LATERAL = "Linha lateral"
 REDE_DERIVACAO = "Derivação"
+REDE_PRINCIPAL = "Principal"
+REDE_SECUNDARIA = "Secundária"
+TIPO_VALVULA = "Válvula de setor"   # cavalete
 
 
 @dataclass
@@ -210,6 +213,15 @@ def ligar(nos, trechos, tolerancia, gerar_id):
             n.tipo = TIPO_PASSAGEM
         elif grau >= 3:
             n.tipo = TIPO_JUNCAO
+
+    # cavalete: onde uma secundária ou derivação sai da principal (Joelmir, 06/12/2026).
+    # Só troca tipo automático (Ponta, Passagem, Junção); tipo escolhido à mão fica.
+    rede_de = {t.id: t.rede for t in trechos}
+    for n in lista:
+        redes = {rede_de[tid] for tid, _v in adj.get(n.id, [])}
+        if (REDE_PRINCIPAL in redes and redes & {REDE_SECUNDARIA, REDE_DERIVACAO}
+                and n.tipo in ("", TIPO_PONTA, TIPO_PASSAGEM, TIPO_JUNCAO)):
+            n.tipo = TIPO_VALVULA
 
     for n in lista:
         if not n.novo and n.id not in adj:

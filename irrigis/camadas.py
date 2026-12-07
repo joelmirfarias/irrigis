@@ -18,6 +18,8 @@ MATERIAIS = ["PVC", "PEAD", "PEBD", "Aço galvanizado", "Outro"]
 ORIGEM_COTA = ["Digitada", "MDE"]
 ORIGEM_NO = ["Desenhado", "Gerado"]
 SEM_CONEXAO = "Sem conexão"
+# nome mostrado no formulário e na legenda, quando difere do valor gravado
+ROTULOS = {"Válvula de setor": "Cavalete (válvula de setor)"}
 
 # estilo: tipo de nó -> (cor, tamanho, símbolo); rede -> (cor, espessura). Têm de cobrir TIPOS_NO e REDES
 # (tests/test_estilos.py confere), senão o valor cai em "Sem tipo"/"Sem rede".
@@ -143,7 +145,7 @@ def criar_geopackage(caminho, crs):
 
 
 def _lista(valores):
-    return QgsEditorWidgetSetup("ValueMap", {"map": [{v: v} for v in valores]})
+    return QgsEditorWidgetSetup("ValueMap", {"map": [{ROTULOS.get(v, v): v} for v in valores]})
 
 
 def configurar_camada(camada, chave):
@@ -211,7 +213,8 @@ def _estilo(camada, chave):
     if chave == "nos":
         cores = CORES_NO
         cats = [QgsRendererCategory(k, QgsMarkerSymbol.createSimple(
-            {"color": c, "size": s, "name": n, "outline_color": "#ffffff"}), k) for k, (c, s, n) in cores.items()]
+            {"color": c, "size": s, "name": n, "outline_color": "#ffffff"}), ROTULOS.get(k, k))
+            for k, (c, s, n) in cores.items()]
         cats.append(QgsRendererCategory(None, QgsMarkerSymbol.createSimple(
             {"color": "#000000", "size": "2.0", "outline_color": "#ffffff"}), "Sem tipo"))
         cats.insert(0, QgsRendererCategory(SEM_CONEXAO, QgsMarkerSymbol.createSimple(
@@ -235,6 +238,28 @@ def _estilo(camada, chave):
     else:
         camada.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
             {"color": "255,193,7,40", "outline_color": "#ff8f00", "outline_width": "0.6"})))
+
+
+def estilo_em_dia(camada, chave):
+    """Projeto aberto com estilo de versão antiga (ex.: sem a categoria Secundária, que caía em
+    "Sem rede", cinza tracejado): refaz o estilo. Estilo já completo não é mexido."""
+    if camada is None or chave not in ("nos", "trechos"):
+        return False
+    esperado = set(CORES_NO if chave == "nos" else CORES_REDE)
+    r = camada.renderer()
+    tem = {c.value() for c in r.categories()} if hasattr(r, "categories") else set()
+    rotulos = {c.label() for c in r.categories()} if hasattr(r, "categories") else set()
+    faltam = esperado - tem
+    rotulo_velho = any(ROTULOS.get(k, k) not in rotulos for k in esperado if k in tem)
+    if not faltam and not rotulo_velho:
+        return False
+    if chave == "nos":
+        i = camada.fields().indexOf("tipo")
+        if i >= 0:
+            camada.setEditorWidgetSetup(i, _lista(TIPOS_NO))
+    _estilo(camada, chave)
+    camada.triggerRepaint()
+    return True
 
 
 def _ja_aberta(proj, caminho, chave):

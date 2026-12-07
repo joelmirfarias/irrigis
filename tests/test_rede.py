@@ -79,3 +79,20 @@ def test_lateral_so_liga_em_derivacao():
     assert r.trechos["LD"].trecho_montante == "D1"
     assert r.trechos["LP"].no_montante is None
     assert any("Lateral LP toca a linha Principal" in a for a in r.avisos)
+
+
+def test_lateral_com_uma_ponta_na_principal_fica_ligada_pela_derivacao():
+    # caso da Piabinha: lateral sai da derivação e a outra ponta caiu num nó da principal
+    nos = [No("E", 0, 0, TIPO_ENTRADA)]
+    trechos = [Trecho("P1", (0, 0), (100, 0), rede="Principal"),
+               Trecho("P2", (100, 0), (200, 0), rede="Principal"),
+               Trecho("D1", (200, 0), (200, 50), rede="Derivação"),
+               Trecho("D2", (200, 50), (100, 50), rede="Derivação"),
+               Trecho("L1", (100, 50), (100, 0.05), rede="Linha lateral")]
+    r = ligar(nos, trechos, 0.1, _ids())
+    l1 = r.trechos["L1"]
+    assert l1.trecho_montante == "D2"
+    assert l1.no_jusante not in (r.trechos["P1"].no_jusante, r.trechos["P2"].no_montante)
+    assert not any("anel" in a for a in r.avisos)
+    assert not any("encosta no meio" in a for a in r.avisos)
+    assert any("ficou ligada só pela outra ponta" in a for a in r.avisos)

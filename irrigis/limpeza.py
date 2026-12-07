@@ -12,6 +12,10 @@ import math
 from dataclasses import dataclass, field
 
 
+REDE_LATERAL = "Linha lateral"
+REDE_DERIVACAO = "Derivação"
+
+
 def _dist(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -61,6 +65,12 @@ def limpar(nos, trechos, tol):
             if not n.gerado:
                 continue
             ps = pontas_em(n)
+            todas = {t for t, _e in ps}
+            # laterais só se ligam em derivação: ponta de lateral num nó da principal (adutora,
+            # secundária) sem derivação ali não conta, e a principal pode ser unida de novo
+            redes = {chave[t][0] for t, _e in ps}
+            if REDE_LATERAL in redes and REDE_DERIVACAO not in redes and redes - {REDE_LATERAL, None, ""}:
+                ps = [(t, e) for t, e in ps if chave[t][0] != REDE_LATERAL]
             if len(ps) != 2 or ps[0][0] == ps[1][0]:
                 continue
             (ta, ea), (tb, eb) = ps
@@ -68,7 +78,7 @@ def limpar(nos, trechos, tol):
                 continue
             # algo encostado no meio de um dos dois (lateral saindo dali): o nó fica
             p = (n.x, n.y)
-            if any(t not in (ta, tb) and any(_dist_seg(p, v[i], v[i + 1]) <= tol for i in range(len(v) - 1))
+            if any(t not in todas and any(_dist_seg(p, v[i], v[i + 1]) <= tol for i in range(len(v) - 1))
                    for t, v in geo.items()):
                 continue
             a = geo[ta] if ea == -1 else geo[ta][::-1]   # a termina no nó

@@ -109,16 +109,33 @@ def ligar(nos, trechos, tolerancia, gerar_id):
         if t.id in pontas:
             for nid in pontas[t.id]:
                 redes_no.setdefault(nid, set()).add(t.rede)
+    def ponta_ruim(nid):
+        outras = redes_no[nid] - {REDE_LATERAL, REDE_DERIVACAO, ""}
+        return sorted(outras)[0] if outras and REDE_DERIVACAO not in redes_no[nid] else None
+
     for t in trechos:
         if t.rede != REDE_LATERAL or t.id not in pontas:
             continue
-        for nid in pontas[t.id]:
-            outras = redes_no[nid] - {REDE_LATERAL, REDE_DERIVACAO, ""}
-            if outras and REDE_DERIVACAO not in redes_no[nid]:
-                avisos.append(f"Lateral {t.id} toca a linha {sorted(outras)[0]}. Laterais só se ligam em "
-                              "derivação; ela ficou fora da rede.")
-                del pontas[t.id]
-                break
+        a, b = pontas[t.id]
+        ra, rb = ponta_ruim(a), ponta_ruim(b)
+        if not (ra or rb):
+            continue
+        outra = b if ra else a
+        if (ra and rb) or REDE_DERIVACAO not in redes_no[outra]:
+            avisos.append(f"Lateral {t.id} toca a linha {ra or rb}. Laterais só se ligam em "
+                          "derivação; ela ficou fora da rede.")
+            del pontas[t.id]
+            continue
+        # a outra ponta está ligada: a ponta que encosta na principal (adutora, secundária)
+        # vira ponta livre da lateral, com nó próprio
+        p = t.inicio if ra else t.fim
+        livre = No(gerar_id(), p[0], p[1], "", True)
+        lista.append(livre)
+        todos[livre.id] = livre
+        pontas[t.id] = (livre.id, b) if ra else (a, livre.id)
+        redes_no.setdefault(livre.id, set()).add(REDE_LATERAL)
+        avisos.append(f"Lateral {t.id} encosta na linha {ra or rb}, mas laterais só se ligam em derivação: "
+                      "ela ficou ligada só pela outra ponta.")
 
     # ponta encostada no meio de outro trecho: não dividimos sozinhos, só avisamos
     for t in trechos:
@@ -130,6 +147,9 @@ def ligar(nos, trechos, tolerancia, gerar_id):
                 continue
             p = (n.x, n.y)
             if _dist(p, t.inicio) <= tolerancia or _dist(p, t.fim) <= tolerancia:
+                continue
+            # ponta de lateral perto de linha que não é derivação: não é para ligar, sem aviso
+            if redes_no.get(n.id) == {REDE_LATERAL} and t.rede != REDE_DERIVACAO:
                 continue
             for i in range(len(caminho) - 1):
                 if _dist_ponto_segmento(p, caminho[i], caminho[i + 1]) <= tolerancia:

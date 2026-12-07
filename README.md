@@ -22,7 +22,7 @@ O IrriGIS **desenha** a rede de irrigação, os setores, os talhões e as linhas
 | **Exportar CSV** | Grava um CSV por camada na pasta escolhida. |
 | **Folha ABNT** | Cria um layout (A4, A3 ou A2, paisagem) com moldura, mapa, legenda, escala e carimbo. |
 
-**Laterais só se ligam em derivação.** Onde uma lateral toca uma derivação (na ponta ou no meio dela), Ligar rede e Atualizar projeto cortam a derivação ali; se a lateral cruza a derivação, ela também é cortada. Lateral que encosta em adutora, principal ou secundária fica fora da rede, com aviso. Gerar laterais só usa trechos de Derivação.
+**Laterais só se ligam em derivação.** Onde uma lateral toca uma derivação (na ponta ou no meio dela), Ligar rede e Atualizar projeto cortam a derivação ali; se a lateral cruza a derivação, ela também é cortada. Lateral que encosta em adutora, principal ou secundária não se liga nela: se a outra ponta está numa derivação, a lateral fica ligada só por essa ponta; se não, fica fora da rede, com aviso. A limpeza de nós também ignora a ponta de lateral parada num nó da principal, e o trecho da principal cortado ali é unido de novo. Gerar laterais só usa trechos de Derivação.
 
 **Limpeza de nós** (Ligar rede e Atualizar projeto). Nó criado pelo plugin (campo *Origem* = Gerado) com exatamente dois trechos da mesma rede e com o mesmo material, diâmetro, PN e código do tubo é tirado, e os dois trechos viram um só; diâmetro ou material diferente é redução e o nó fica. Nó em que nenhum trecho começa ou termina (mesmo com uma linha passando por cima, como a ponta antiga de uma lateral que foi esticada) aparece como círculo vermelho *Sem conexão*: o gerado pode ser apagado (o plugin pergunta uma vez), o desenhado à mão só recebe aviso. Em projetos antigos, sem o campo Origem, conta como gerado o nó Ponta, Passagem ou Junção sem nome nem observação.
 
@@ -53,7 +53,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.5.7. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.5.8. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

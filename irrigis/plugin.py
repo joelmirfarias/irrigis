@@ -401,14 +401,39 @@ class IrriGIS:
         ltre.reload()
         return len(novos), ok
 
-    def _ligar_redes(self, ltre, tol_m=0.5):
+    def _nos_desenhados(self, lnos, ltre):
+        """Pontos (no sistema dos trechos) dos nós desenhados à mão com tipo escolhido
+        (captação, bomba, filtro, registro...), que cortam o trecho onde estão."""
+        if lnos is None:
+            return []
+        automaticos = (None, "", "Ponta", "Passagem", "Junção")
+        tem_origem = lnos.fields().indexOf("origem") >= 0
+        conv = QgsCoordinateTransform(lnos.crs(), ltre.crs(), QgsProject.instance().transformContext())
+        pts = []
+        for f in lnos.getFeatures():
+            if f.geometry().isEmpty() or _valor(f["tipo"]) in automaticos:
+                continue
+            if tem_origem and _valor(f["origem"]) == "Gerado":
+                continue
+            p = conv.transform(f.geometry().asPoint())
+            pts.append((p.x(), p.y()))
+        return pts
+
+    def _ligar_redes(self, ltre, tol_m=0.5, lnos=None):
         """Corta a principal onde uma secundária ou derivação encosta (cavalete) e a secundária
         onde uma derivação encosta; depois apara a derivação que passa da última lateral.
         Também troca para Secundária o trecho entre o cavalete e a primeira lateral.
         Devolve (nº de cortes, nº de trechos que viraram secundária, nº de pedaços aparados, ok)."""
         tol = tol_m / 111320.0 if ltre.crs().isGeographic() else tol_m
         linhas, feicoes = self._linhas(ltre)
-        n_cortes, ok = self._gravar_divisoes(ltre, feicoes, regras_setor.cortes_por_pontas(linhas, tol))
+        # nó desenhado no meio de um trecho (bomba, filtro, registro...): corta o trecho ali
+        n_cortes, ok = self._gravar_divisoes(
+            ltre, feicoes, regras_setor.cortes_por_nos(linhas, self._nos_desenhados(lnos, ltre), tol))
+        if not ok:
+            return n_cortes, 0, 0, False
+        linhas, feicoes = self._linhas(ltre)
+        n, ok = self._gravar_divisoes(ltre, feicoes, regras_setor.cortes_por_pontas(linhas, tol))
+        n_cortes += n
         if not ok:
             return n_cortes, 0, 0, False
         linhas, _f = self._linhas(ltre)
@@ -528,7 +553,7 @@ class IrriGIS:
                                  "Não consegui dividir as derivações onde as laterais encostam. "
                                  "Confira se o arquivo .gpkg não está aberto em outro programa.")
             return
-        cortes_red, viraram, aparados, ok_red = self._ligar_redes(ltre, tol_m)
+        cortes_red, viraram, aparados, ok_red = self._ligar_redes(ltre, tol_m, lnos)
         if not ok_red:
             QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
                                  "Não consegui cortar ou aparar as linhas. "
@@ -731,7 +756,7 @@ class IrriGIS:
         if cortes_lat:
             resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
         if cortes_red:
-            resumo += f" {cortes_red} cortes onde secundária ou derivação encosta (cavalete)."
+            resumo += f" {cortes_red} cortes onde um nó ou uma secundária/derivação encosta no meio de um trecho."
         if viraram:
             resumo += f" {viraram} trechos entre cavalete e derivação passaram a Secundária."
         if mover:
@@ -767,7 +792,7 @@ class IrriGIS:
                                  "Não consegui dividir as derivações onde as laterais encostam. "
                                  "Confira se o arquivo .gpkg não está aberto em outro programa.")
             return
-        cortes_red, viraram, aparados, ok_red = self._ligar_redes(ltre, tol_m)
+        cortes_red, viraram, aparados, ok_red = self._ligar_redes(ltre, tol_m, lnos)
         if not ok_red:
             QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
                                  "Não consegui cortar ou aparar as linhas. "
@@ -831,7 +856,7 @@ class IrriGIS:
         if cortes_lat:
             resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
         if cortes_red:
-            resumo += f" {cortes_red} cortes onde secundária ou derivação encosta (cavalete)."
+            resumo += f" {cortes_red} cortes onde um nó ou uma secundária/derivação encosta no meio de um trecho."
         if viraram:
             resumo += f" {viraram} trechos entre cavalete e derivação passaram a Secundária."
         if aparados:

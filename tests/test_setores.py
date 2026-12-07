@@ -120,3 +120,13 @@ def test_derivacao_fora_do_setor_avisa():
     dados = {k: (v, r, None if k == "D4" else 2) for k, (v, r) in _rede().items()}
     _setor, avisos = herdar(dados, 0.1)
     assert any("1 trecho(s) de derivação fora do setor" in a for a in avisos)
+
+
+def test_no_desenhado_no_meio_corta_o_trecho():
+    from irrigis.setores import cortes_por_nos
+    trechos = {"a": ([(0, 0), (1, 0), (2, 0), (4, 0)], "Adutora"),
+               "l": ([(0, 5), (10, 5)], "Linha lateral")}
+    pontos = [(1, 0), (2, 0.001), (3.9, 0), (5, 5), (0, 3)]
+    c = cortes_por_nos(trechos, pontos, 0.5)
+    assert list(c) == ["a"]                      # lateral não é cortada
+    assert [p[-1] for p in c["a"]] == [(1, 0), (2.0, 0), (4, 0)]  # perto da ponta (3,9) não corta

@@ -22,7 +22,7 @@ O IrriGIS **desenha** a rede de irrigação, os setores, os talhões e as linhas
 | **Exportar CSV** | Grava um CSV por camada na pasta escolhida. |
 | **Folha ABNT** | Cria um layout (A4, A3 ou A2, paisagem) com moldura, mapa, legenda, escala e carimbo. |
 
-**Ordem da rede** (desde 0.6.0). A água sai da **Captação** (nó; digite nele a cota do nível da água), passa pela **Sucção** (trecho) até a **Bomba** (nó), segue pela **Adutora** até o **Cabeçal de controle** (nó), pela **Principal** até os cavaletes, e daí pela Secundária, Derivação e Linha lateral. Ligar rede orienta tudo a partir da captação; sem captação, a partir da bomba (com aviso). Ele só avisa, sem mudar nada, quando a ordem é quebrada: trecho que não é sucção antes da bomba, sucção depois da bomba, bomba sem sucção, falta de bomba, falta de cabeçal entre adutora e principal, ou secundária/derivação saindo direto da sucção ou da adutora. Sucção, adutora e principal ficam sem setor. Projetos antigos: o nó *Entrada* vira *Bomba* sozinho ao rodar Ligar rede ou Atualizar projeto.
+**Ordem da rede** (desde 0.6.0). A água sai da **Captação** (nó; digite nele a cota do nível da água), passa pela **Sucção** (trecho) até a **Bomba** (nó), segue pela **Adutora** até o **Cabeçal de controle** (nó), pela **Principal** até os cavaletes, e daí pela Secundária, Derivação e Linha lateral. Ligar rede orienta tudo a partir da captação; sem captação, a partir da bomba (com aviso). Ele só avisa, sem mudar nada, quando a ordem é quebrada: trecho que não é sucção antes da bomba, sucção depois da bomba, bomba sem sucção, falta de bomba, falta de cabeçal entre adutora e principal, ou secundária/derivação saindo direto da sucção ou da adutora. Sucção, adutora e principal ficam sem setor. Nó desenhado à mão com tipo escolhido (bomba, filtro, registro, cabeçal...) em cima do meio de um trecho corta o trecho ali (Ligar rede e Atualizar projeto), e a peça fica ligada entre os dois pedaços; laterais não são cortadas. Projetos antigos: o nó *Entrada* vira *Bomba* sozinho ao rodar Ligar rede ou Atualizar projeto.
 
 **Laterais só se ligam em derivação.** Onde uma lateral toca uma derivação (na ponta ou no meio dela), Ligar rede e Atualizar projeto cortam a derivação ali; se a lateral cruza a derivação, ela também é cortada. Lateral que encosta em adutora, principal ou secundária não se liga nela: se a outra ponta está numa derivação, a lateral fica ligada só por essa ponta; se não, fica fora da rede, com aviso. A limpeza de nós também ignora a ponta de lateral parada num nó da principal, e o trecho da principal cortado ali é unido de novo. Gerar laterais só usa trechos de Derivação.
 
@@ -59,7 +59,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.6.0. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.6.1. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

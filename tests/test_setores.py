@@ -87,3 +87,36 @@ def test_secundarias_paralelas_lado_a_lado_nao_se_misturam():
     setor, avisos = herdar(dados, 0.5)
     assert setor["SA"] == 2 and setor["SB"] == 3 and avisos == []
     assert set(cortes_por_pontas({k: (v, r) for k, (v, r, _s) in dados.items()}, 0.5)) == {"P"}
+
+
+def test_trecho_entre_cavalete_e_derivacao_vira_secundaria():
+    from irrigis.setores import virar_secundaria
+    r = {
+        "P": ([(0, 0), (300, 0)], "Principal"),
+        "D0a": ([(100, 0), (100, 30)], "Derivação"),     # do cavalete subindo, sem lateral
+        "D0b": ([(100, 30), (100, 50)], "Derivação"),
+        "D1": ([(100, 50), (120, 50)], "Derivação"),
+        "D2": ([(120, 50), (140, 50)], "Derivação"),
+        "L0": ([(100, 50), (100, 90)], "Linha lateral"),  # primeira lateral no fim do trecho que sobe
+        "L1": ([(120, 50), (120, 90)], "Linha lateral"),
+        "L2": ([(140, 50), (140, 90)], "Linha lateral"),
+    }
+    assert virar_secundaria(r, 0.1) == ["D0a", "D0b"]
+    sem_lat = {k: v for k, v in r.items() if not k.startswith("L")}
+    assert virar_secundaria(sem_lat, 0.1) == []
+
+
+def test_ultima_lateral_na_ponta_da_derivacao_e_juncao():
+    nos = [No("E", 0, 0, TIPO_ENTRADA)]
+    trechos = [Trecho("P", (0, 0), (100, 0), rede="Principal"),
+               Trecho("D", (100, 0), (100, 50), rede="Derivação"),
+               Trecho("L", (100, 50), (150, 50), rede="Linha lateral")]
+    c = iter(range(100))
+    r = ligar(nos, trechos, 0.1, lambda: f"N{next(c)}")
+    assert r.nos[r.trechos["L"].no_montante].tipo == "Junção"
+
+
+def test_derivacao_fora_do_setor_avisa():
+    dados = {k: (v, r, None if k == "D4" else 2) for k, (v, r) in _rede().items()}
+    _setor, avisos = herdar(dados, 0.1)
+    assert any("1 trecho(s) de derivação fora do setor" in a for a in avisos)

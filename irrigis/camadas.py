@@ -18,6 +18,10 @@ MATERIAIS = ["PVC", "PEAD", "PEBD", "Aço galvanizado", "Outro"]
 ORIGEM_COTA = ["Digitada", "MDE"]
 ORIGEM_NO = ["Desenhado", "Gerado"]
 SEM_CONEXAO = "Sem conexão"
+FORA_DO_SETOR = "Fora do setor"
+# derivação sem setor (fora de todo polígono de setor) aparece em vermelho
+EXPR_TRECHOS = ("CASE WHEN \"rede\" = 'Derivação' AND \"setor\" IS NULL THEN '%s' ELSE \"rede\" END"
+                % FORA_DO_SETOR)
 # nome mostrado no formulário e na legenda, quando difere do valor gravado
 ROTULOS = {"Válvula de setor": "Cavalete (válvula de setor)"}
 
@@ -156,7 +160,7 @@ def configurar_camada(camada, chave):
     # que agora ficam só no talhão) somem do formulário; os dados continuam no .gpkg
     conhecidos = {nome for nome, _t, _a, _o in ESQUEMA[chave]["campos"]} | {"fid"}
     for i, f in enumerate(camada.fields()):
-        if f.name() not in conhecidos:
+        if f.name() not in conhecidos or f.name() == "fid":   # fid é interno do .gpkg
             camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Hidden", {}))
     for nome, _tipo, alias, op in ESQUEMA[chave]["campos"]:
         i = camada.fields().indexOf(nome)
@@ -174,6 +178,10 @@ def configurar_camada(camada, chave):
             # atualiza sozinho ao desenhar ou editar a geometria (sem arredondar)
             expr = "$length" if op == "len" else "$area / 10000"
             camada.setDefaultValueDefinition(i, QgsDefaultValue(expr, True))
+            # o valor fica gravado sem arredondar; o formulário mostra 3 casas (área: 4)
+            camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Range", {
+                "Style": "SpinBox", "Precision": 3 if op == "len" else 4, "Min": 0.0, "Max": 1e12,
+                "Step": 0.001, "AllowNull": True}))
             cfg = camada.editFormConfig()
             cfg.setReadOnly(i, True)
             camada.setEditFormConfig(cfg)
@@ -228,7 +236,9 @@ def _estilo(camada, chave):
                 for k, (c, w) in cores.items()]
         cats.append(QgsRendererCategory(None, QgsLineSymbol.createSimple(
             {"line_color": "#757575", "line_width": "0.6", "line_style": "dash"}), "Sem rede"))
-        camada.setRenderer(QgsCategorizedSymbolRenderer("rede", cats))
+        cats.insert(0, QgsRendererCategory(FORA_DO_SETOR, QgsLineSymbol.createSimple(
+            {"line_color": "#d50000", "line_width": "1.0"}), "Derivação fora do setor"))
+        camada.setRenderer(QgsCategorizedSymbolRenderer(EXPR_TRECHOS, cats))
     elif chave == "plantio":
         camada.setRenderer(QgsSingleSymbolRenderer(QgsLineSymbol.createSimple(
             {"line_color": "#8d6e63", "line_width": "0.3", "line_style": "dot"})))
@@ -238,6 +248,22 @@ def _estilo(camada, chave):
     else:
         camada.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
             {"color": "255,193,7,40", "outline_color": "#ff8f00", "outline_width": "0.6"})))
+
+
+def formulario_em_dia(camada, chave):
+    """Projeto aberto com formulário de versão antiga: esconde o fid e mostra comprimento com
+    3 casas (área com 4), sem mexer no resto."""
+    if camada is None or chave not in ESQUEMA:
+        return
+    i = camada.fields().indexOf("fid")
+    if i >= 0 and camada.editorWidgetSetup(i).type() != "Hidden":
+        camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Hidden", {}))
+    for nome, _t, _a, op in ESQUEMA[chave]["campos"]:
+        i = camada.fields().indexOf(nome)
+        if i >= 0 and op in ("len", "area") and camada.editorWidgetSetup(i).type() != "Range":
+            camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Range", {
+                "Style": "SpinBox", "Precision": 3 if op == "len" else 4, "Min": 0.0, "Max": 1e12,
+                "Step": 0.001, "AllowNull": True}))
 
 
 def estilo_em_dia(camada, chave):
@@ -250,6 +276,8 @@ def estilo_em_dia(camada, chave):
     tem = {c.value() for c in r.categories()} if hasattr(r, "categories") else set()
     rotulos = {c.label() for c in r.categories()} if hasattr(r, "categories") else set()
     faltam = esperado - tem
+    if chave == "trechos" and getattr(r, "classAttribute", lambda: "")() != EXPR_TRECHOS:
+        faltam = faltam | {FORA_DO_SETOR}
     rotulo_velho = any(ROTULOS.get(k, k) not in rotulos for k in esperado if k in tem)
     if not faltam and not rotulo_velho:
         return False

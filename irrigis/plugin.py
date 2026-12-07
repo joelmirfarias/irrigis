@@ -161,8 +161,9 @@ class IrriGIS:
     def _vincular(self, *_):
         try:
             camadas.vincular_talhao(camadas.achar("plantio"), camadas.achar("talhoes"))
-            for chave in ("nos", "trechos"):
+            for chave in camadas.ORDEM_CAMADAS:
                 camadas.estilo_em_dia(camadas.achar(chave), chave)
+                camadas.formulario_em_dia(camadas.achar(chave), chave)
         except Exception:
             pass
 
@@ -199,8 +200,9 @@ class IrriGIS:
                     return None
                 v.commitChanges()
         camadas.vincular_talhao(c.get("plantio"), c.get("talhoes"))
-        for chave in ("nos", "trechos"):
+        for chave in camadas.ORDEM_CAMADAS:
             camadas.estilo_em_dia(c.get(chave), chave)
+            camadas.formulario_em_dia(c.get(chave), chave)
         return c
 
     # ------------------------------------------------------------------ novo projeto
@@ -394,18 +396,27 @@ class IrriGIS:
     def _ligar_redes(self, ltre, tol_m=0.5):
         """Corta a principal onde uma secundária ou derivação encosta (cavalete) e a secundária
         onde uma derivação encosta; depois apara a derivação que passa da última lateral.
-        Devolve (nº de cortes, nº de pedaços aparados, ok)."""
+        Também troca para Secundária o trecho entre o cavalete e a primeira lateral.
+        Devolve (nº de cortes, nº de trechos que viraram secundária, nº de pedaços aparados, ok)."""
         tol = tol_m / 111320.0 if ltre.crs().isGeographic() else tol_m
         linhas, feicoes = self._linhas(ltre)
         n_cortes, ok = self._gravar_divisoes(ltre, feicoes, regras_setor.cortes_por_pontas(linhas, tol))
         if not ok:
-            return n_cortes, 0, False
+            return n_cortes, 0, 0, False
         linhas, _f = self._linhas(ltre)
+        virar = regras_setor.virar_secundaria(linhas, tol)
+        if virar:
+            i_rede = ltre.fields().indexOf("rede")
+            ok = ltre.dataProvider().changeAttributeValues({fid: {i_rede: "Secundária"} for fid in virar})
+            ltre.reload()
+            if not ok:
+                return n_cortes, 0, 0, False
+            linhas, _f = self._linhas(ltre)
         apagar = regras_setor.aparar(linhas, tol)
         if apagar:
             ok = ltre.dataProvider().deleteFeatures(apagar)
             ltre.reload()
-        return n_cortes, len(apagar), ok
+        return n_cortes, len(virar), len(apagar), ok
 
     def _setor_trechos(self, ltre, setor_em, tol_m=0.5):
         """Setor de cada trecho (fid -> setor) pelas regras de setores.py, e avisos."""
@@ -503,7 +514,7 @@ class IrriGIS:
                                  "Não consegui dividir as derivações onde as laterais encostam. "
                                  "Confira se o arquivo .gpkg não está aberto em outro programa.")
             return
-        cortes_red, aparados, ok_red = self._ligar_redes(ltre, tol_m)
+        cortes_red, viraram, aparados, ok_red = self._ligar_redes(ltre, tol_m)
         if not ok_red:
             QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
                                  "Não consegui cortar ou aparar as linhas. "
@@ -681,6 +692,8 @@ class IrriGIS:
             resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
         if cortes_red:
             resumo += f" {cortes_red} cortes onde secundária ou derivação encosta (cavalete)."
+        if viraram:
+            resumo += f" {viraram} trechos entre cavalete e derivação passaram a Secundária."
         if aparados:
             resumo += f" {aparados} pedaços de derivação depois da última lateral foram aparados."
         if frase_nos:
@@ -712,7 +725,7 @@ class IrriGIS:
                                  "Não consegui dividir as derivações onde as laterais encostam. "
                                  "Confira se o arquivo .gpkg não está aberto em outro programa.")
             return
-        cortes_red, aparados, ok_red = self._ligar_redes(ltre, tol_m)
+        cortes_red, viraram, aparados, ok_red = self._ligar_redes(ltre, tol_m)
         if not ok_red:
             QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
                                  "Não consegui cortar ou aparar as linhas. "
@@ -777,6 +790,8 @@ class IrriGIS:
             resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
         if cortes_red:
             resumo += f" {cortes_red} cortes onde secundária ou derivação encosta (cavalete)."
+        if viraram:
+            resumo += f" {viraram} trechos entre cavalete e derivação passaram a Secundária."
         if aparados:
             resumo += f" {aparados} pedaços de derivação depois da última lateral foram aparados."
         if frase_nos:

@@ -202,21 +202,28 @@ def ligar(nos, trechos, tolerancia, gerar_id):
         if tid not in visitado_trecho:
             avisos.append(f"Trecho {tid} não está ligado à entrada.")
 
-    # tipo dos nós sem tipo escolhido: nunca sobrescreve o que o usuário escolheu
+    # tipo dos nós: Ponta, Passagem e Junção vêm da geometria e são refeitos a cada ligação;
+    # os outros tipos (Entrada, Registro, Filtro...) foram escolhidos pelo usuário e ficam
+    rede_de = {t.id: t.rede for t in trechos}
+    automaticos = ("", TIPO_PONTA, TIPO_PASSAGEM, TIPO_JUNCAO)
     for n in lista:
-        if n.tipo:
+        if n.tipo not in automaticos:
             continue
         grau = len(adj.get(n.id, []))
-        if grau == 1:
+        redes = {rede_de[tid] for tid, _v in adj.get(n.id, [])}
+        if REDE_LATERAL in redes and REDE_DERIVACAO in redes:
+            n.tipo = TIPO_JUNCAO   # lateral saindo da derivação, mesmo a última (só 2 trechos)
+        elif grau == 1:
             n.tipo = TIPO_PONTA
         elif grau == 2:
             n.tipo = TIPO_PASSAGEM
         elif grau >= 3:
             n.tipo = TIPO_JUNCAO
+        else:
+            n.tipo = n.tipo or ""
 
     # cavalete: onde uma secundária ou derivação sai da principal (Joelmir, 06/12/2026).
     # Só troca tipo automático (Ponta, Passagem, Junção); tipo escolhido à mão fica.
-    rede_de = {t.id: t.rede for t in trechos}
     for n in lista:
         redes = {rede_de[tid] for tid, _v in adj.get(n.id, [])}
         if (REDE_PRINCIPAL in redes and redes & {REDE_SECUNDARIA, REDE_DERIVACAO}

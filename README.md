@@ -24,6 +24,8 @@ O IrriGIS **desenha** a rede de irrigação, os setores, os talhões e as linhas
 
 **Laterais só se ligam em derivação.** Onde uma lateral toca uma derivação (na ponta ou no meio dela), Ligar rede e Atualizar projeto cortam a derivação ali; se a lateral cruza a derivação, ela também é cortada. Lateral que encosta em adutora, principal ou secundária não se liga nela: se a outra ponta está numa derivação, a lateral fica ligada só por essa ponta; se não, fica fora da rede, com aviso. A limpeza de nós também ignora a ponta de lateral parada num nó da principal, e o trecho da principal cortado ali é unido de novo. Gerar laterais só usa trechos de Derivação.
 
+**Setores e cavaletes** (Ligar rede e Atualizar projeto; o IrriGIS trata só gotejamento). A derivação pega o setor do polígono de setor onde está. A lateral herda o setor da derivação onde está ligada, e a secundária herda o setor da derivação que ela alimenta (não o do polígono); secundária que alimenta mais de um setor fica sem setor, com aviso. Onde uma secundária ou derivação encosta numa principal, a principal é cortada ali, e no Ligar rede esse nó vira *Cavalete (válvula de setor)*; derivação que encosta no meio de uma secundária também a corta. A derivação que passa da última lateral do setor é aparada nessa lateral (só quando já está ligada a principal ou secundária e tem laterais).
+
 **Limpeza de nós** (Ligar rede e Atualizar projeto). Nó criado pelo plugin (campo *Origem* = Gerado) com exatamente dois trechos da mesma rede e com o mesmo material, diâmetro, PN e código do tubo é tirado, e os dois trechos viram um só; diâmetro ou material diferente é redução e o nó fica. Nó em que nenhum trecho começa ou termina (mesmo com uma linha passando por cima, como a ponta antiga de uma lateral que foi esticada) aparece como círculo vermelho *Sem conexão*: o gerado pode ser apagado (o plugin pergunta uma vez), o desenhado à mão só recebe aviso. Em projetos antigos, sem o campo Origem, conta como gerado o nó Ponta, Passagem ou Junção sem nome nem observação.
 
 Ligar rede avisa, sem corrigir sozinho, quando encontra: trecho solto, anel (malha), ponta encostada no meio de outro trecho (divida o trecho nesse ponto), nó sem trecho ou falta do nó Entrada.
@@ -53,7 +55,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.5.8. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.5.9. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

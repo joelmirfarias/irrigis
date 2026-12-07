@@ -1,0 +1,61 @@
+# -*- coding: utf-8 -*-
+from irrigis.setores import aparar, cortes_por_pontas, herdar
+from irrigis.rede import No, Trecho, ligar, TIPO_ENTRADA
+
+
+def _rede():
+    # principal em y=0; secundária sobe em x=100 até y=50; derivação em y=50 de x=100 a x=200,
+    # com laterais em x=120, 140 e 160 (a derivação passa da última até x=200)
+    return {
+        "P": ([(0, 0), (300, 0)], "Principal"),
+        "S": ([(100, 0), (100, 50)], "Secundária"),
+        "D1": ([(100, 50), (120, 50)], "Derivação"),
+        "D2": ([(120, 50), (140, 50)], "Derivação"),
+        "D3": ([(140, 50), (160, 50)], "Derivação"),
+        "D4": ([(160, 50), (200, 50)], "Derivação"),
+        "L1": ([(120, 50), (120, 90)], "Linha lateral"),
+        "L2": ([(140, 50), (140, 90)], "Linha lateral"),
+        "L3": ([(160, 50), (160, 90)], "Linha lateral"),
+    }
+
+
+def test_principal_cortada_onde_a_secundaria_encosta():
+    div = cortes_por_pontas(_rede(), 0.1)
+    assert list(div) == ["P"]
+    assert div["P"][0][-1] == (100, 0) and div["P"][1][0] == (100, 0)
+
+
+def test_derivacao_aparada_na_ultima_lateral():
+    assert aparar(_rede(), 0.1) == ["D4"]
+
+
+def test_sem_lateral_ou_sem_alimentacao_nao_apara():
+    r = {k: v for k, v in _rede().items() if not k.startswith("L")}
+    assert aparar(r, 0.1) == []
+    r = {k: v for k, v in _rede().items() if k != "S"}
+    assert aparar(r, 0.1) == []
+
+
+def test_lateral_e_secundaria_herdam_o_setor_da_derivacao():
+    poli = {"D1": 2, "D2": 2, "D3": 2, "D4": 2, "L1": 5, "L2": None, "S": 7, "P": None, "L3": 2}
+    dados = {k: (v, r, poli.get(k)) for k, (v, r) in _rede().items()}
+    setor, avisos = herdar(dados, 0.1)
+    assert setor["L1"] == 2 and setor["L2"] == 2 and setor["S"] == 2 and setor["P"] is None
+    assert avisos == []
+
+
+def test_secundaria_com_dois_setores_fica_sem_setor():
+    dados = {k: (v, r, 1 if k in ("D1", "D2") else 3) for k, (v, r) in _rede().items()}
+    dados["DX"] = ([(100, 50), (60, 50)], "Derivação", 9)
+    setor, avisos = herdar(dados, 0.1)
+    assert setor["S"] is None and "mais de um setor" in avisos[0]
+
+
+def test_no_da_secundaria_na_principal_vira_cavalete():
+    nos = [No("E", 0, 0, TIPO_ENTRADA)]
+    trechos = [Trecho("P1", (0, 0), (100, 0), rede="Principal"),
+               Trecho("P2", (100, 0), (300, 0), rede="Principal"),
+               Trecho("S", (100, 0), (100, 50), rede="Secundária")]
+    c = iter(range(100))
+    r = ligar(nos, trechos, 0.1, lambda: f"N{next(c)}")
+    assert r.nos[r.trechos["S"].no_montante].tipo == "Válvula de setor"

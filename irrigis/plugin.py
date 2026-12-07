@@ -652,6 +652,24 @@ class IrriGIS:
         tf = ltre.fields()
         col = {k: tf.indexOf(k) for k in ("setor", "comprimento_m", "no_montante", "no_jusante", "trecho_montante",
                                           "nivel", "ordem", "cota_montante_m", "cota_jusante_m")}
+        # ponta ligada a um nó a até a tolerância dele: a ponta vai para cima do nó, para o
+        # desenho mostrar a ligação que a rede já fez (mexe no máximo a tolerância)
+        mover = {}
+        for tid, fid in fid_tre.items():
+            tl = r.trechos.get(tid)
+            if not tl or not tl.no_montante or not tl.no_jusante:
+                continue
+            ini, fim = (tl.no_jusante, tl.no_montante) if tl.invertido else (tl.no_montante, tl.no_jusante)
+            linha = geom_tre[tid].asPolyline()
+            mudou = False
+            for pos, nid in ((0, ini), (-1, fim)):
+                n = r.nos.get(nid)
+                if n is not None and (abs(linha[pos].x() - n.x) > 1e-9 or abs(linha[pos].y() - n.y) > 1e-9):
+                    linha[pos] = QgsPointXY(n.x, n.y)
+                    mudou = True
+            if mudou:
+                geom_tre[tid] = QgsGeometry.fromPolylineXY(linha)
+                mover[fid] = geom_tre[tid]
         for tid, fid in fid_tre.items():
             g = geom_tre[tid]
             tl = r.trechos.get(tid)
@@ -671,6 +689,8 @@ class IrriGIS:
         if novos:
             ok &= lnos.dataProvider().addFeatures(novos)[0]
         ok &= ltre.dataProvider().changeAttributeValues(mudancas_tre)
+        if mover:
+            ok &= ltre.dataProvider().changeGeometryValues(mover)
         if mud_set:
             ok &= lset.dataProvider().changeAttributeValues(mud_set)
         if mud_tal:
@@ -694,6 +714,8 @@ class IrriGIS:
             resumo += f" {cortes_red} cortes onde secundária ou derivação encosta (cavalete)."
         if viraram:
             resumo += f" {viraram} trechos entre cavalete e derivação passaram a Secundária."
+        if mover:
+            resumo += f" {len(mover)} pontas levadas para cima do nó onde se ligam."
         if aparados:
             resumo += f" {aparados} pedaços de derivação depois da última lateral foram aparados."
         if frase_nos:

@@ -459,9 +459,15 @@ class IrriGIS:
             if g.isEmpty():
                 continue
             partes = g.asMultiPolyline() if g.isMultipart() else [g.asPolyline()]
-            if len(partes) != 1 or len(partes[0]) < 2:
+            partes = [p for p in partes if len(p) >= 2]
+            if not partes:
                 continue
             chave = tuple(_valor(f[k]) for k in ("rede", "material", "diametro_mm", "pn", "ref_tubo"))
+            # trecho com várias partes: o Ligar rede liga só a primeira (e avisa). Aqui ela também conta,
+            # senão os nós dele ficam com zero conexões (vermelho); mas ele nunca é unido a outro,
+            # para não perder as outras partes
+            if len(partes) > 1:
+                chave = (chave[0], "várias partes", f.id())
             trechos[f.id()] = ([(v.x(), v.y()) for v in partes[0]], chave)
             fid_tre[f.id()] = f
         r = limpar_nos(nos, trechos, tol)

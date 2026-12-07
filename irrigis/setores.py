@@ -44,9 +44,9 @@ def _ligadas(a, b, tol):
 
 def cortes_por_pontas(trechos, tol):
     """trechos: dict id -> (vértices, rede). Onde a ponta de uma secundária ou derivação encosta
-    no meio de uma principal (ou a ponta de uma derivação no meio de uma secundária), a linha
-    que recebe é cortada. Devolve dict id -> partes, só dos trechos que precisam ser cortados."""
-    recebe = {SECUNDARIA: (PRINCIPAL,), DERIVACAO: (PRINCIPAL, SECUNDARIA)}
+    no meio de uma principal, a ponta de uma derivação no meio de uma secundária ou a ponta de
+    uma secundária no meio de uma derivação, a linha que recebe é cortada. Devolve dict id -> partes, só dos trechos que precisam ser cortados."""
+    recebe = {SECUNDARIA: (PRINCIPAL, DERIVACAO), DERIVACAO: (PRINCIPAL, SECUNDARIA)}
     cortes = {}
     for tid, (v, rede) in trechos.items():
         if rede not in recebe or len(v) < 2:
@@ -120,17 +120,54 @@ def aparar(trechos, tol):
     return sorted(apagar)
 
 
+def virar_secundaria(trechos, tol):
+    """trechos: dict id -> (vértices, rede). Devolve os ids das derivações que são, na verdade,
+    o trecho entre o cavalete e a derivação: pedaços de derivação sem nenhuma lateral, do ponto
+    onde saem da principal (ou de uma secundária) até a primeira lateral (Joelmir, 07/12/2026).
+    Só vale para derivação que já tem laterais."""
+    linhas = {t: v for t, (v, _r) in trechos.items() if len(v) >= 2}
+    rede = {t: r for t, (_v, r) in trechos.items()}
+    der = [t for t in linhas if rede[t] == DERIVACAO]
+    lat = [t for t in linhas if rede[t] == LATERAL]
+    virar = set()
+    for g in _grupos(der, linhas, tol):
+        if not any(_ligadas(linhas[l], linhas[d], tol) for l in lat for d in g):
+            continue
+
+        def lateral_em(p):
+            return any(_toca(p, linhas[l], tol) for l in lat)
+
+        mudou = True
+        while mudou:
+            mudou = False
+            for d in sorted(set(g) - virar):
+                v = linhas[d]
+                for a, b in ((v[0], v[-1]), (v[-1], v[0])):
+                    # uma ponta na principal / secundária (ou num pedaço que já virou secundária),
+                    # a outra seguindo para a derivação
+                    alimenta = any(_toca(a, linhas[t], tol) for t in linhas
+                                   if t != d and (rede[t] in (PRINCIPAL, SECUNDARIA, "Adutora") or t in virar))
+                    segue = any(_toca(b, linhas[t], tol) for t in g if t != d and t not in virar)
+                    # na ponta de montante não pode sair lateral (aí já é derivação); na de jusante
+                    # pode: é a primeira lateral
+                    if alimenta and segue and not lateral_em(a):
+                        virar.add(d)
+                        mudou = True
+                        break
+    return sorted(virar, key=str)
+
+
 def herdar(trechos, tol):
     """trechos: dict id -> (vértices, rede, setor do polígono). Devolve ({id: setor}, avisos).
     Derivação: setor do polígono. Lateral: setor da derivação onde se liga. Secundária: setor da
     derivação que fica a jusante dela (do lado oposto à principal); trecho que alimenta mais de um
-    setor (tronco) fica sem setor e sai um aviso. Principal e adutora ficam sem setor (servem a todos)."""
+    setor (tronco) fica sem setor e sai um aviso. Principal, adutora e sucção ficam sem setor (servem a todos)."""
     linhas = {t: v for t, (v, _r, _s) in trechos.items() if len(v) >= 2}
     rede = {t: r for t, (_v, r, _s) in trechos.items()}
     poligono = {t: s for t, (_v, _r, s) in trechos.items()}
     der = [t for t in linhas if rede[t] == DERIVACAO]
     # principal e adutora servem a todos os setores: ficam sem setor
-    setor = {t: (None if rede[t] in (PRINCIPAL, "Adutora") else poligono[t]) for t in trechos}
+    setor = {t: (None if rede[t] in (PRINCIPAL, "Adutora", "Sucção") else poligono[t]) for t in trechos}
     avisos = []
     for t in linhas:
         if rede[t] != LATERAL:
@@ -180,4 +217,8 @@ def herdar(trechos, tol):
     for setores in sorted(multiplos):
         avisos.append("Um trecho de secundária leva água a mais de um setor ("
                       + ", ".join(str(x) for x in setores) + "); ficou sem setor.")
+    fora = sum(1 for t in der if setor.get(t) is None)
+    if fora:
+        avisos.append(f"{fora} trecho(s) de derivação fora do setor: estão fora de todo polígono de setor "
+                      "(em vermelho no mapa). Ajuste o polígono do setor ou a derivação.")
     return setor, avisos

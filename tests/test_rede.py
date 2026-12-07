@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import itertools
 
-from irrigis.rede import No, Trecho, ligar, TIPO_ENTRADA, TIPO_PONTA, TIPO_JUNCAO, TIPO_PASSAGEM
+from irrigis.rede import No, Trecho, ligar, TIPO_CAPTACAO, TIPO_BOMBA, TIPO_CABECAL, TIPO_PONTA, TIPO_JUNCAO, TIPO_PASSAGEM
 
 
 def _ids():
@@ -11,7 +11,7 @@ def _ids():
 
 def test_linha_simples_e_desenho_invertido():
     # entrada -> D1 (50 m) -> D2 (80 m); o segundo trecho foi desenhado ao contrário
-    nos = [No("E", 0, 0, TIPO_ENTRADA)]
+    nos = [No("E", 0, 0, TIPO_CAPTACAO)]
     trechos = [Trecho("T1", (0, 0), (50, 0)), Trecho("T2", (130, 0), (50.05, 0))]
     r = ligar(nos, trechos, 0.1, _ids())
     t1, t2 = r.trechos["T1"], r.trechos["T2"]
@@ -26,7 +26,7 @@ def test_linha_simples_e_desenho_invertido():
 
 def test_bifurcacao_tres_ramais():
     # como o nó cb6587e1 do Projeto Zero: três ramais saindo de uma junção
-    nos = [No("E", 0, 0, TIPO_ENTRADA)]
+    nos = [No("E", 0, 0, TIPO_CAPTACAO)]
     trechos = [Trecho("A", (0, 0), (100, 0)),
                Trecho("R1", (100, 0), (100, 50)),
                Trecho("R2", (100, 0), (200, 0)),
@@ -43,7 +43,7 @@ def test_bifurcacao_tres_ramais():
 
 
 def test_tipo_escolhido_nao_e_sobrescrito_e_avisos():
-    nos = [No("E", 0, 0, TIPO_ENTRADA), No("V", 10, 0, "Válvula"), No("solto", 500, 500, "")]
+    nos = [No("E", 0, 0, TIPO_CAPTACAO), No("V", 10, 0, "Válvula"), No("solto", 500, 500, "")]
     trechos = [Trecho("T1", (0, 0), (10, 0)), Trecho("T2", (10, 0), (20, 0)),
                Trecho("ilha", (300, 0), (310, 0))]
     r = ligar(nos, trechos, 0.1, _ids())
@@ -54,22 +54,22 @@ def test_tipo_escolhido_nao_e_sobrescrito_e_avisos():
 
 
 def test_anel_e_meio_de_trecho_e_sem_entrada():
-    nos = [No("E", 0, 0, TIPO_ENTRADA)]
+    nos = [No("E", 0, 0, TIPO_CAPTACAO)]
     trechos = [Trecho("a", (0, 0), (10, 0)), Trecho("b", (10, 0), (10, 10)),
                Trecho("c", (10, 10), (0, 0))]
     r = ligar(nos, trechos, 0.1, _ids())
     assert any("anel" in a for a in r.avisos)
 
     trechos = [Trecho("p", (0, 0), (100, 0)), Trecho("q", (50, 0), (50, 40))]
-    r = ligar([No("E", 0, 0, TIPO_ENTRADA)], trechos, 0.1, _ids())
+    r = ligar([No("E", 0, 0, TIPO_CAPTACAO)], trechos, 0.1, _ids())
     assert any("meio do trecho p" in a for a in r.avisos)
 
     r = ligar([], [Trecho("x", (0, 0), (1, 0))], 0.1, _ids())
-    assert any("Nenhum nó do tipo Entrada" in a for a in r.avisos)
+    assert any("Nenhum nó do tipo Captação" in a for a in r.avisos)
 
 
 def test_lateral_so_liga_em_derivacao():
-    nos = [No("E", 0, 0, TIPO_ENTRADA)]
+    nos = [No("E", 0, 0, TIPO_CAPTACAO)]
     trechos = [Trecho("P1", (0, 0), (100, 0), rede="Principal"),
                Trecho("P2", (100, 0), (200, 0), rede="Principal"),
                Trecho("D1", (100, 0), (100, 50), rede="Derivação"),
@@ -83,7 +83,7 @@ def test_lateral_so_liga_em_derivacao():
 
 def test_lateral_com_uma_ponta_na_principal_fica_ligada_pela_derivacao():
     # caso da Piabinha: lateral sai da derivação e a outra ponta caiu num nó da principal
-    nos = [No("E", 0, 0, TIPO_ENTRADA)]
+    nos = [No("E", 0, 0, TIPO_CAPTACAO)]
     trechos = [Trecho("P1", (0, 0), (100, 0), rede="Principal"),
                Trecho("P2", (100, 0), (200, 0), rede="Principal"),
                Trecho("D1", (200, 0), (200, 50), rede="Derivação"),
@@ -96,3 +96,36 @@ def test_lateral_com_uma_ponta_na_principal_fica_ligada_pela_derivacao():
     assert not any("anel" in a for a in r.avisos)
     assert not any("encosta no meio" in a for a in r.avisos)
     assert any("ficou ligada só pela outra ponta" in a for a in r.avisos)
+
+
+def test_topologia_captacao_bomba_cabecal():
+    # captação -> sucção -> bomba -> adutora -> cabeçal -> principal -> cavalete -> derivação
+    nos = [No("C", 0, 0, TIPO_CAPTACAO), No("B", 5, 0, TIPO_BOMBA), No("K", 50, 0, TIPO_CABECAL)]
+    trechos = [Trecho("s", (0, 0), (5, 0), rede="Sucção"), Trecho("a", (5, 0), (50, 0), rede="Adutora"),
+               Trecho("p", (50, 0), (90, 0), rede="Principal"), Trecho("d", (90, 0), (90, 30), rede="Derivação")]
+    r = ligar(nos, trechos, 0.1, _ids())
+    assert r.avisos == []
+    assert r.trechos["s"].no_montante == "C" and r.trechos["a"].no_montante == "B"
+    assert r.nos["C"].tipo == TIPO_CAPTACAO and r.nos["B"].tipo == TIPO_BOMBA and r.nos["K"].tipo == TIPO_CABECAL
+    assert r.nos[r.trechos["d"].no_montante].tipo == "Válvula de setor"
+
+
+def test_topologia_fora_de_ordem_avisa():
+    # adutora antes da bomba, sem cabeçal, derivação direto na adutora
+    nos = [No("C", 0, 0, TIPO_CAPTACAO), No("B", 20, 0, TIPO_BOMBA)]
+    trechos = [Trecho("a1", (0, 0), (20, 0), rede="Adutora"), Trecho("s", (20, 0), (25, 0), rede="Sucção"),
+               Trecho("a2", (25, 0), (60, 0), rede="Adutora"), Trecho("p", (60, 0), (90, 0), rede="Principal"),
+               Trecho("d", (60, 0), (60, 30), rede="Derivação")]
+    r = ligar(nos, trechos, 0.1, _ids())
+    texto = " ".join(r.avisos)
+    assert "a1 (Adutora) fica antes da bomba" in texto
+    assert "s é Sucção, mas fica depois da bomba" in texto
+    assert "não recebe sucção" in texto
+    assert "Cabeçal de controle" in texto
+    assert "sai direto da adutora" in texto
+
+
+def test_sem_captacao_comeca_na_bomba():
+    r = ligar([No("B", 0, 0, TIPO_BOMBA)], [Trecho("a", (0, 0), (10, 0), rede="Adutora")], 0.1, _ids())
+    assert r.trechos["a"].no_montante == "B"
+    assert any("orientada a partir da bomba" in a for a in r.avisos)

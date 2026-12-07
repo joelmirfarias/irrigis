@@ -27,7 +27,7 @@ def add(l, geom, **at):
     for k, v in at.items(): f[k] = v
     assert l.dataProvider().addFeatures([f])[0]
 P = lambda x, y: QgsPointXY(x, y)
-add(c["nos"], QgsGeometry.fromPointXY(P(0, 0)), id="E0000001", tipo="Entrada")
+add(c["nos"], QgsGeometry.fromPointXY(P(0, 0)), id="E0000001", tipo="Captação")
 add(c["nos"], QgsGeometry.fromPointXY(P(50, 0)), id="D1", tipo="Válvula de setor", cota_m=99.5, cota_origem="Digitada")
 add(c["trechos"], QgsGeometry.fromPolylineXY([P(0, 0), P(50, 0)]), id="T1", rede="Adutora", material="PVC", diametro_mm=75.0, pn="PN40")
 add(c["trechos"], QgsGeometry.fromPolylineXY([P(130, 0), P(90, 0), P(50.2, 0)]), id="T2", rede="Adutora", material="PVC", diametro_mm=75.0)

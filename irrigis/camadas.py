@@ -10,25 +10,30 @@ from qgis.PyQt.QtCore import QVariant
 
 PAPEL = "irrigis/papel"
 
-TIPOS_NO = ["Entrada", "Válvula de setor", "Junção", "Passagem", "Ponta", "Registro", "Filtro", "Hidrante",
+TIPOS_NO = ["Captação", "Bomba", "Cabeçal de controle", "Válvula de setor", "Junção", "Passagem", "Ponta", "Registro", "Filtro", "Hidrante",
             "Emissor", "Outro"]
-REDES = ["Adutora", "Principal", "Secundária", "Derivação", "Linha lateral"]
+REDES = ["Sucção", "Adutora", "Principal", "Secundária", "Derivação", "Linha lateral"]
 EMISSORES = ["Gotejador", "Microaspersor", "Aspersor", "Outro"]
 MATERIAIS = ["PVC", "PEAD", "PEBD", "Aço galvanizado", "Outro"]
 ORIGEM_COTA = ["Digitada", "MDE"]
 ORIGEM_NO = ["Desenhado", "Gerado"]
 SEM_CONEXAO = "Sem conexão"
+FORA_DO_SETOR = "Fora do setor"
+# derivação sem setor (fora de todo polígono de setor) aparece em vermelho
+EXPR_TRECHOS = ("CASE WHEN \"rede\" = 'Derivação' AND \"setor\" IS NULL THEN '%s' ELSE \"rede\" END"
+                % FORA_DO_SETOR)
 # nome mostrado no formulário e na legenda, quando difere do valor gravado
 ROTULOS = {"Válvula de setor": "Cavalete (válvula de setor)"}
 
 # estilo: tipo de nó -> (cor, tamanho, símbolo); rede -> (cor, espessura). Têm de cobrir TIPOS_NO e REDES
 # (tests/test_estilos.py confere), senão o valor cai em "Sem tipo"/"Sem rede".
-CORES_NO = {"Entrada": ("#d32f2f", "4.0", "square"), "Válvula de setor": ("#7b1fa2", "3.2", "diamond"),
+CORES_NO = {"Captação": ("#0277bd", "4.4", "hexagon"), "Bomba": ("#d32f2f", "4.0", "square"),
+            "Cabeçal de controle": ("#455a64", "3.6", "square"), "Válvula de setor": ("#7b1fa2", "3.2", "diamond"),
             "Junção": ("#1565c0", "2.6", "circle"), "Ponta": ("#2e7d32", "2.2", "circle"),
             "Passagem": ("#607d8b", "1.8", "circle"), "Registro": ("#ef6c00", "2.8", "triangle"),
             "Filtro": ("#00838f", "2.8", "pentagon"), "Hidrante": ("#ad1457", "2.8", "star"),
             "Emissor": ("#43a047", "2.0", "circle"), "Outro": ("#9e9e9e", "2.2", "circle")}
-CORES_REDE = {"Adutora": ("#c62828", "1.4"), "Principal": ("#1565c0", "1.0"),
+CORES_REDE = {"Sucção": ("#4e342e", "1.4"), "Adutora": ("#c62828", "1.4"), "Principal": ("#1565c0", "1.0"),
               "Secundária": ("#6a1b9a", "0.9"), "Derivação": ("#00897b", "0.8"),
               "Linha lateral": ("#81c784", "0.4")}
 
@@ -44,6 +49,7 @@ ESQUEMA = {
             ("vazao_lh", QVariant.Double, "Vazão (L/h)", None),
             ("cota_m", QVariant.Double, "Cota (m)", None),
             ("cota_origem", QVariant.String, "Origem da cota", ORIGEM_COTA),
+            ("nivel_agua_m", QVariant.Double, "Cota do nível da água (m) - só captação", None),
             ("setor", QVariant.Int, "Setor", "ro"),
             ("origem", QVariant.String, "Origem", ORIGEM_NO),
             ("conexoes", QVariant.Int, "Trechos ligados", "ro"),
@@ -156,7 +162,7 @@ def configurar_camada(camada, chave):
     # que agora ficam só no talhão) somem do formulário; os dados continuam no .gpkg
     conhecidos = {nome for nome, _t, _a, _o in ESQUEMA[chave]["campos"]} | {"fid"}
     for i, f in enumerate(camada.fields()):
-        if f.name() not in conhecidos:
+        if f.name() not in conhecidos or f.name() == "fid":   # fid é interno do .gpkg
             camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Hidden", {}))
     for nome, _tipo, alias, op in ESQUEMA[chave]["campos"]:
         i = camada.fields().indexOf(nome)
@@ -174,6 +180,10 @@ def configurar_camada(camada, chave):
             # atualiza sozinho ao desenhar ou editar a geometria (sem arredondar)
             expr = "$length" if op == "len" else "$area / 10000"
             camada.setDefaultValueDefinition(i, QgsDefaultValue(expr, True))
+            # o valor fica gravado sem arredondar; o formulário mostra 3 casas (área: 4)
+            camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Range", {
+                "Style": "SpinBox", "Precision": 3 if op == "len" else 4, "Min": 0.0, "Max": 1e12,
+                "Step": 0.001, "AllowNull": True}))
             cfg = camada.editFormConfig()
             cfg.setReadOnly(i, True)
             camada.setEditFormConfig(cfg)
@@ -228,7 +238,9 @@ def _estilo(camada, chave):
                 for k, (c, w) in cores.items()]
         cats.append(QgsRendererCategory(None, QgsLineSymbol.createSimple(
             {"line_color": "#757575", "line_width": "0.6", "line_style": "dash"}), "Sem rede"))
-        camada.setRenderer(QgsCategorizedSymbolRenderer("rede", cats))
+        cats.insert(0, QgsRendererCategory(FORA_DO_SETOR, QgsLineSymbol.createSimple(
+            {"line_color": "#d50000", "line_width": "1.0"}), "Derivação fora do setor"))
+        camada.setRenderer(QgsCategorizedSymbolRenderer(EXPR_TRECHOS, cats))
     elif chave == "plantio":
         camada.setRenderer(QgsSingleSymbolRenderer(QgsLineSymbol.createSimple(
             {"line_color": "#8d6e63", "line_width": "0.3", "line_style": "dot"})))
@@ -238,6 +250,27 @@ def _estilo(camada, chave):
     else:
         camada.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
             {"color": "255,193,7,40", "outline_color": "#ff8f00", "outline_width": "0.6"})))
+
+
+def formulario_em_dia(camada, chave):
+    """Projeto aberto com formulário de versão antiga: esconde o fid e mostra comprimento com
+    3 casas (área com 4), sem mexer no resto."""
+    if camada is None or chave not in ESQUEMA:
+        return
+    garantir_campos(camada, chave)
+    for nome, _t, alias, _op in ESQUEMA[chave]["campos"]:
+        i = camada.fields().indexOf(nome)
+        if i >= 0 and not camada.attributeAlias(i):
+            camada.setFieldAlias(i, alias)
+    i = camada.fields().indexOf("fid")
+    if i >= 0 and camada.editorWidgetSetup(i).type() != "Hidden":
+        camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Hidden", {}))
+    for nome, _t, _a, op in ESQUEMA[chave]["campos"]:
+        i = camada.fields().indexOf(nome)
+        if i >= 0 and op in ("len", "area") and camada.editorWidgetSetup(i).type() != "Range":
+            camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Range", {
+                "Style": "SpinBox", "Precision": 3 if op == "len" else 4, "Min": 0.0, "Max": 1e12,
+                "Step": 0.001, "AllowNull": True}))
 
 
 def estilo_em_dia(camada, chave):
@@ -250,13 +283,14 @@ def estilo_em_dia(camada, chave):
     tem = {c.value() for c in r.categories()} if hasattr(r, "categories") else set()
     rotulos = {c.label() for c in r.categories()} if hasattr(r, "categories") else set()
     faltam = esperado - tem
+    if chave == "trechos" and getattr(r, "classAttribute", lambda: "")() != EXPR_TRECHOS:
+        faltam = faltam | {FORA_DO_SETOR}
     rotulo_velho = any(ROTULOS.get(k, k) not in rotulos for k in esperado if k in tem)
     if not faltam and not rotulo_velho:
         return False
-    if chave == "nos":
-        i = camada.fields().indexOf("tipo")
-        if i >= 0:
-            camada.setEditorWidgetSetup(i, _lista(TIPOS_NO))
+    i = camada.fields().indexOf("tipo" if chave == "nos" else "rede")
+    if i >= 0:
+        camada.setEditorWidgetSetup(i, _lista(TIPOS_NO if chave == "nos" else REDES))
     _estilo(camada, chave)
     camada.triggerRepaint()
     return True

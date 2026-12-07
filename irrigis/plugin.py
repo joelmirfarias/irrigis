@@ -16,7 +16,8 @@ from . import camadas
 from .exportar import escrever_csv
 from .laterais import conexoes, gerar as gerar_laterais_geom
 from .limpeza import NoInfo, limpar as limpar_nos
-from .rede import No, Trecho, ligar, TIPO_ENTRADA, REDE_DERIVACAO, REDE_LATERAL
+from .rede import (No, Trecho, ligar, TIPO_ENTRADA, TIPO_CAPTACAO, TIPO_BOMBA, REDE_DERIVACAO,
+                   REDE_LATERAL)
 from . import setores as regras_setor
 
 MENU = "IrriGIS"
@@ -161,8 +162,9 @@ class IrriGIS:
     def _vincular(self, *_):
         try:
             camadas.vincular_talhao(camadas.achar("plantio"), camadas.achar("talhoes"))
-            for chave in ("nos", "trechos"):
+            for chave in camadas.ORDEM_CAMADAS:
                 camadas.estilo_em_dia(camadas.achar(chave), chave)
+                camadas.formulario_em_dia(camadas.achar(chave), chave)
         except Exception:
             pass
 
@@ -199,8 +201,16 @@ class IrriGIS:
                     return None
                 v.commitChanges()
         camadas.vincular_talhao(c.get("plantio"), c.get("talhoes"))
-        for chave in ("nos", "trechos"):
+        # versões até 0.5.11 marcavam a bomba como "Entrada": vira Bomba
+        lnos = c.get("nos")
+        i_tipo = lnos.fields().indexOf("tipo") if lnos is not None else -1
+        if i_tipo >= 0:
+            velhos = {f.id(): {i_tipo: TIPO_BOMBA} for f in lnos.getFeatures() if _valor(f["tipo"]) == TIPO_ENTRADA}
+            if velhos and lnos.dataProvider().changeAttributeValues(velhos):
+                lnos.reload()
+        for chave in camadas.ORDEM_CAMADAS:
             camadas.estilo_em_dia(c.get(chave), chave)
+            camadas.formulario_em_dia(c.get(chave), chave)
         return c
 
     # ------------------------------------------------------------------ novo projeto
@@ -235,7 +245,7 @@ class IrriGIS:
         if erro:
             QMessageBox.critical(self.iface.mainWindow(), "IrriGIS", erro)
             return
-        self._msg("Projeto criado. Desenhe a rede e marque o nó da bomba como Entrada.", Qgis.Success)
+        self._msg("Projeto criado. Desenhe a rede a partir da captação: marque um nó como Captação e outro como Bomba.", Qgis.Success)
 
     def abrir_projeto(self):
         s = QgsSettings()
@@ -394,18 +404,27 @@ class IrriGIS:
     def _ligar_redes(self, ltre, tol_m=0.5):
         """Corta a principal onde uma secundária ou derivação encosta (cavalete) e a secundária
         onde uma derivação encosta; depois apara a derivação que passa da última lateral.
-        Devolve (nº de cortes, nº de pedaços aparados, ok)."""
+        Também troca para Secundária o trecho entre o cavalete e a primeira lateral.
+        Devolve (nº de cortes, nº de trechos que viraram secundária, nº de pedaços aparados, ok)."""
         tol = tol_m / 111320.0 if ltre.crs().isGeographic() else tol_m
         linhas, feicoes = self._linhas(ltre)
         n_cortes, ok = self._gravar_divisoes(ltre, feicoes, regras_setor.cortes_por_pontas(linhas, tol))
         if not ok:
-            return n_cortes, 0, False
+            return n_cortes, 0, 0, False
         linhas, _f = self._linhas(ltre)
+        virar = regras_setor.virar_secundaria(linhas, tol)
+        if virar:
+            i_rede = ltre.fields().indexOf("rede")
+            ok = ltre.dataProvider().changeAttributeValues({fid: {i_rede: "Secundária"} for fid in virar})
+            ltre.reload()
+            if not ok:
+                return n_cortes, 0, 0, False
+            linhas, _f = self._linhas(ltre)
         apagar = regras_setor.aparar(linhas, tol)
         if apagar:
             ok = ltre.dataProvider().deleteFeatures(apagar)
             ltre.reload()
-        return n_cortes, len(apagar), ok
+        return n_cortes, len(virar), len(apagar), ok
 
     def _setor_trechos(self, ltre, setor_em, tol_m=0.5):
         """Setor de cada trecho (fid -> setor) pelas regras de setores.py, e avisos."""
@@ -448,9 +467,15 @@ class IrriGIS:
             if g.isEmpty():
                 continue
             partes = g.asMultiPolyline() if g.isMultipart() else [g.asPolyline()]
-            if len(partes) != 1 or len(partes[0]) < 2:
+            partes = [p for p in partes if len(p) >= 2]
+            if not partes:
                 continue
             chave = tuple(_valor(f[k]) for k in ("rede", "material", "diametro_mm", "pn", "ref_tubo"))
+            # trecho com várias partes: o Ligar rede liga só a primeira (e avisa). Aqui ela também conta,
+            # senão os nós dele ficam com zero conexões (vermelho); mas ele nunca é unido a outro,
+            # para não perder as outras partes
+            if len(partes) > 1:
+                chave = (chave[0], "várias partes", f.id())
             trechos[f.id()] = ([(v.x(), v.y()) for v in partes[0]], chave)
             fid_tre[f.id()] = f
         r = limpar_nos(nos, trechos, tol)
@@ -503,7 +528,7 @@ class IrriGIS:
                                  "Não consegui dividir as derivações onde as laterais encostam. "
                                  "Confira se o arquivo .gpkg não está aberto em outro programa.")
             return
-        cortes_red, aparados, ok_red = self._ligar_redes(ltre, tol_m)
+        cortes_red, viraram, aparados, ok_red = self._ligar_redes(ltre, tol_m)
         if not ok_red:
             QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
                                  "Não consegui cortar ou aparar as linhas. "
@@ -572,11 +597,17 @@ class IrriGIS:
             fid_tre[tid] = f.id()
             geom_tre[tid] = QgsGeometry.fromPolylineXY(linha)
 
-        if not any(n.tipo == TIPO_ENTRADA for n in nos):
+        if not any(n.tipo in (TIPO_CAPTACAO, TIPO_BOMBA) for n in nos):
             QMessageBox.warning(self.iface.mainWindow(), "IrriGIS",
-                                "Nenhum nó está marcado como Entrada.\n"
-                                "Desenhe um nó na bomba (ou captação) e escolha o tipo Entrada.")
+                                "Nenhum nó está marcado como Captação.\n"
+                                "A rede começa na captação: desenhe um nó nela e escolha o tipo Captação. "
+                                "Depois desenhe a sucção até o nó da Bomba.")
             return
+        if lnos.fields().indexOf("nivel_agua_m") >= 0:
+            for f in lnos.getFeatures():
+                if _valor(f["tipo"]) == TIPO_CAPTACAO and _valor(f["nivel_agua_m"]) is None:
+                    avisos.append(f"Captação {_valor(f['id']) or f.id()}: digite a cota do nível da água (m) "
+                                  "no formulário do nó (a cota do MDE é a do terreno, não a da água).")
 
         r = ligar(nos, trechos, tol, _novo_id)
         avisos.extend(r.avisos)
@@ -641,6 +672,24 @@ class IrriGIS:
         tf = ltre.fields()
         col = {k: tf.indexOf(k) for k in ("setor", "comprimento_m", "no_montante", "no_jusante", "trecho_montante",
                                           "nivel", "ordem", "cota_montante_m", "cota_jusante_m")}
+        # ponta ligada a um nó a até a tolerância dele: a ponta vai para cima do nó, para o
+        # desenho mostrar a ligação que a rede já fez (mexe no máximo a tolerância)
+        mover = {}
+        for tid, fid in fid_tre.items():
+            tl = r.trechos.get(tid)
+            if not tl or not tl.no_montante or not tl.no_jusante:
+                continue
+            ini, fim = (tl.no_jusante, tl.no_montante) if tl.invertido else (tl.no_montante, tl.no_jusante)
+            linha = geom_tre[tid].asPolyline()
+            mudou = False
+            for pos, nid in ((0, ini), (-1, fim)):
+                n = r.nos.get(nid)
+                if n is not None and (abs(linha[pos].x() - n.x) > 1e-9 or abs(linha[pos].y() - n.y) > 1e-9):
+                    linha[pos] = QgsPointXY(n.x, n.y)
+                    mudou = True
+            if mudou:
+                geom_tre[tid] = QgsGeometry.fromPolylineXY(linha)
+                mover[fid] = geom_tre[tid]
         for tid, fid in fid_tre.items():
             g = geom_tre[tid]
             tl = r.trechos.get(tid)
@@ -660,6 +709,8 @@ class IrriGIS:
         if novos:
             ok &= lnos.dataProvider().addFeatures(novos)[0]
         ok &= ltre.dataProvider().changeAttributeValues(mudancas_tre)
+        if mover:
+            ok &= ltre.dataProvider().changeGeometryValues(mover)
         if mud_set:
             ok &= lset.dataProvider().changeAttributeValues(mud_set)
         if mud_tal:
@@ -681,6 +732,10 @@ class IrriGIS:
             resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
         if cortes_red:
             resumo += f" {cortes_red} cortes onde secundária ou derivação encosta (cavalete)."
+        if viraram:
+            resumo += f" {viraram} trechos entre cavalete e derivação passaram a Secundária."
+        if mover:
+            resumo += f" {len(mover)} pontas levadas para cima do nó onde se ligam."
         if aparados:
             resumo += f" {aparados} pedaços de derivação depois da última lateral foram aparados."
         if frase_nos:
@@ -712,7 +767,7 @@ class IrriGIS:
                                  "Não consegui dividir as derivações onde as laterais encostam. "
                                  "Confira se o arquivo .gpkg não está aberto em outro programa.")
             return
-        cortes_red, aparados, ok_red = self._ligar_redes(ltre, tol_m)
+        cortes_red, viraram, aparados, ok_red = self._ligar_redes(ltre, tol_m)
         if not ok_red:
             QMessageBox.critical(self.iface.mainWindow(), "IrriGIS",
                                  "Não consegui cortar ou aparar as linhas. "
@@ -777,6 +832,8 @@ class IrriGIS:
             resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
         if cortes_red:
             resumo += f" {cortes_red} cortes onde secundária ou derivação encosta (cavalete)."
+        if viraram:
+            resumo += f" {viraram} trechos entre cavalete e derivação passaram a Secundária."
         if aparados:
             resumo += f" {aparados} pedaços de derivação depois da última lateral foram aparados."
         if frase_nos:
@@ -963,7 +1020,7 @@ class IrriGIS:
             return {"x": p.x() if p else None, "y": p.y() if p else None}
         colunas_n = [(k, a) for k, _t, a, _o in camadas.ESQUEMA["nos"]["campos"]] + [("x", "X"), ("y", "Y")]
         ln = linhas(lnos, xy)
-        ln.sort(key=lambda d: (d.get("tipo") != TIPO_ENTRADA, str(d.get("id"))))
+        ln.sort(key=lambda d: ({TIPO_CAPTACAO: 0, TIPO_BOMBA: 1}.get(d.get("tipo"), 2), str(d.get("id"))))
 
         arquivos = [("irrigis_trechos.csv", colunas_t, lt), ("irrigis_nos.csv", colunas_n, ln)]
         extras = []

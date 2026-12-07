@@ -59,3 +59,17 @@ def test_no_da_secundaria_na_principal_vira_cavalete():
     c = iter(range(100))
     r = ligar(nos, trechos, 0.1, lambda: f"N{next(c)}")
     assert r.nos[r.trechos["S"].no_montante].tipo == "Válvula de setor"
+
+
+def test_tronco_de_secundaria_para_dois_setores():
+    # principal -> S1 (tronco) -> ponto (100,50); dali S2 vai ao setor 3 e a derivação D do setor 2
+    dados = {
+        "P": ([(0, 0), (300, 0)], "Principal", None),
+        "S1": ([(100, 0), (100, 50)], "Secundária", 9),
+        "S2": ([(100, 50), (100, 100)], "Secundária", 9),
+        "D2": ([(100, 50), (150, 50)], "Derivação", 2),
+        "D3": ([(100, 100), (150, 100)], "Derivação", 3),
+    }
+    setor, avisos = herdar(dados, 0.1)
+    assert setor["S2"] == 3 and setor["S1"] is None
+    assert "(2, 3)" in avisos[0]

@@ -9,6 +9,8 @@ Regras (Joelmir, 06/12/2026; o IrriGIS só trata gotejamento):
   nó é o cavalete (válvula de setor). Derivação que encosta no meio de uma secundária também a corta.
 - A derivação que passa da última lateral do setor é aparada nessa lateral.
 """
+import math
+
 from .laterais import dividir, ponto_mais_proximo, comprimento
 
 LATERAL = "Linha lateral"
@@ -19,6 +21,12 @@ PRINCIPAL = "Principal"
 
 def _toca(ponto, linha, tol):
     return len(linha) >= 2 and ponto_mais_proximo(linha, ponto)[0] <= tol
+
+
+def _encosta(ponto, linha, tol):
+    """O ponto está na linha, ou uma ponta da linha está no ponto."""
+    return _toca(ponto, linha, tol) or any(math.hypot(p[0] - ponto[0], p[1] - ponto[1]) <= tol
+                                           for p in (linha[0], linha[-1]))
 
 
 def _ligadas(a, b, tol):
@@ -107,8 +115,8 @@ def aparar(trechos, tol):
 def herdar(trechos, tol):
     """trechos: dict id -> (vértices, rede, setor do polígono). Devolve ({id: setor}, avisos).
     Derivação: setor do polígono. Lateral: setor da derivação onde se liga. Secundária: setor da
-    derivação que ela alimenta (pelas secundárias ligadas entre si); se alimenta mais de um setor,
-    fica sem setor e sai um aviso. As outras redes ficam com o setor do polígono."""
+    derivação que fica a jusante dela (do lado oposto à principal); trecho que alimenta mais de um
+    setor (tronco) fica sem setor e sai um aviso. As outras redes ficam com o setor do polígono."""
     linhas = {t: v for t, (v, _r, _s) in trechos.items() if len(v) >= 2}
     rede = {t: r for t, (_v, r, _s) in trechos.items()}
     poligono = {t: s for t, (_v, _r, s) in trechos.items()}
@@ -122,14 +130,45 @@ def herdar(trechos, tol):
         achou = [poligono[d] for d in der if any(_toca(p, linhas[d], tol) for p in (v[0], v[-1]))]
         achou = [s for s in achou if s is not None]
         setor[t] = achou[0] if achou else None
+    # secundária: setor das derivações que ficam a jusante dela (do lado oposto à principal)
     sec = [t for t in linhas if rede[t] == SECUNDARIA]
-    for g in _grupos(sec, linhas, tol):
-        setores = sorted({poligono[d] for d in der for s in g
-                          if poligono[d] is not None and _ligadas(linhas[s], linhas[d], tol)}, key=str)
-        valor = setores[0] if len(setores) == 1 else None
+    principal = [t for t in linhas if rede[t] in (PRINCIPAL, "Adutora")]
+
+    def lado(s, ponta):
+        """Secundárias alcançadas a partir de uma ponta de s, sem passar por s."""
+        vistos, pilha = set(), [t for t in sec if t != s and _encosta(ponta, linhas[t], tol)]
+        while pilha:
+            a = pilha.pop()
+            if a in vistos:
+                continue
+            vistos.add(a)
+            pilha.extend(b for b in sec if b != s and b not in vistos and _ligadas(linhas[a], linhas[b], tol))
+        return vistos
+
+    def toca_principal(ponta, grupo):
+        return (any(_toca(ponta, linhas[p], tol) for p in principal)
+                or any(_ligadas(linhas[g], linhas[p], tol) for g in grupo for p in principal))
+
+    def derivacoes(ponta, grupo):
+        return {poligono[d] for d in der if poligono[d] is not None
+                and (_encosta(ponta, linhas[d], tol) or any(_ligadas(linhas[g], linhas[d], tol) for g in grupo))}
+
+    multiplos = set()
+    for s in sec:
+        a, b = linhas[s][0], linhas[s][-1]
+        ga, gb = lado(s, a), lado(s, b)
+        pa, pb = toca_principal(a, ga), toca_principal(b, gb)
+        if pa and not pb:
+            setores = derivacoes(b, gb)
+        elif pb and not pa:
+            setores = derivacoes(a, ga)
+        else:  # sem principal (ou dos dois lados): todas as derivações ligadas
+            setores = derivacoes(a, ga) | derivacoes(b, gb)
+        setores = sorted(setores, key=str)
+        setor[s] = setores[0] if len(setores) == 1 else None
         if len(setores) > 1:
-            avisos.append("A secundária " + ", ".join(sorted(g)) + " leva água a mais de um setor ("
-                          + ", ".join(str(s) for s in setores) + "); ficou sem setor.")
-        for s in g:
-            setor[s] = valor
+            multiplos.add(tuple(setores))
+    for setores in sorted(multiplos):
+        avisos.append("Um trecho de secundária leva água a mais de um setor ("
+                      + ", ".join(str(x) for x in setores) + "); ficou sem setor.")
     return setor, avisos

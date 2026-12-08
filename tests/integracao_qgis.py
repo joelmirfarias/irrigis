@@ -60,6 +60,13 @@ assert ln.editFormConfig().reuseLastValue(ln.fields().indexOf("tipo"))
 caixas = [e for e in ln.editFormConfig().invisibleRootContainer().children() if e.name() == "Captação"]
 assert caixas and "Captação" in caixas[0].visibilityExpression().data().expression()
 assert ln.editorWidgetSetup(ln.fields().indexOf("cota_m")).config()["Precision"] == 3
+# setor: "autocompensante" só para gotejador; faixa e pressão de operação só se for autocompensante
+ls_ = c["setores"]
+cx = {e.name(): e for e in ls_.editFormConfig().invisibleRootContainer().children()}
+assert "Gotejador" in cx["Gotejador"].visibilityExpression().data().expression()
+auto = cx["Autocompensante"]
+assert [f.name() for f in auto.children()] == ["pressao_min_mca", "pressao_max_mca"]
+assert "'Sim'" in auto.visibilityExpression().data().expression()
 
 class Bar:
     def pushMessage(self, *a, **k): print("MSG:", a[1])

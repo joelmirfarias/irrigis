@@ -37,7 +37,7 @@ Quando Ligar rede liga uma ponta a um nó que está a até a tolerância dela, a
 Ligar rede avisa, sem corrigir sozinho, quando encontra: trecho solto, anel (malha), ponta encostada no meio de outro trecho (divida o trecho nesse ponto), nó sem trecho ou falta do nó Captação.
 A cota digitada à mão nunca é trocada pelo MDE, e o tipo de nó escolhido pelo usuário nunca é trocado.
 
-**Formulários** (desde 0.9.0). Listas começam com uma dica ("Selecione o tipo", "Selecione a rede"...) e lembram a última escolha ao desenhar em sequência; a origem da cota começa em MDE. Caixas vazias aparecem vazias, sem a palavra NULL (o plugin muda essa opção do QGIS). Cotas aparecem com 3 casas.
+**Formulários** (desde 0.9.0). Listas começam com uma dica ("Selecione o tipo", "Selecione a rede"...) e lembram a última escolha ao desenhar em sequência; a origem da cota começa em MDE. Caixas vazias aparecem vazias, sem a palavra NULL (o plugin muda essa opção do QGIS). Cotas aparecem com 3 casas. No setor (desde 0.11.0), escolhido o emissor Gotejador aparece a pergunta *Autocompensante*; se for Sim, aparece a faixa de compensação (pressão mínima e máxima, m.c.a.); a *Pressão de serviço* é a pressão pretendida para operar o sistema, e a planilha confere a pressão das laterais contra a faixa.
 
 **Curvas de nível** (menu IrriGIS). Pede o raster do MDE e o intervalo entre as curvas (1 m por padrão) e gera as curvas só dentro dos talhões; sem talhão desenhado, dá erro. As curvas vão para a camada *Curvas de nível* (tabela curvas_nivel do .gpkg), com uma curva mestra mais grossa e com rótulo a cada 5 curvas, e substituem as anteriores a cada vez. As linhas são suavizadas de leve, para tirar o degrau dos pixels. Com MDE de satélite (pixel de 10 a 30 m), intervalo menor que 1 m costuma mostrar ruído, e o plugin avisa.
 
@@ -67,7 +67,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.10.0. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.11.0. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

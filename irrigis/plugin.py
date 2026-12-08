@@ -124,7 +124,7 @@ class IrriGIS:
             ("Novo projeto", "Criar o arquivo .gpkg com as camadas do IrriGIS", self.novo_projeto,
              proprio("novo.svg"), True),
             ("Abrir projeto", "Abrir um .gpkg do IrriGIS já existente", self.abrir_projeto,
-             proprio("abrir.svg"), True),
+             proprio("abrir.svg"), False),
             ("Ligar rede", "Ligar as pontas dos trechos, orientar a rede a partir da entrada, "
                            "medir comprimentos e áreas e ler as cotas do MDE", self.ligar_rede,
              proprio("ligar.svg"), True),
@@ -139,21 +139,23 @@ class IrriGIS:
             ("Curvas de nível", "Gerar curvas de nível do MDE dentro dos talhões", self.curvas_nivel,
              do_qgis("/mIconRaster.svg"), False),
             ("Folha ABNT", "Montar a prancha do desenho em folha no padrão ABNT", self.folha_abnt,
-             proprio("folha.svg"), True),
+             proprio("folha.svg"), False),
             ("Desenhar trecho", "Ativar a camada Trechos e a ferramenta de desenho",
-             lambda: self.desenhar("trechos"), do_qgis("/mActionCaptureLine.svg"), False),
+             lambda: self.desenhar("trechos"), proprio("des_trecho.svg"), True),
             ("Desenhar nó", "Ativar a camada Nós e a ferramenta de desenho",
-             lambda: self.desenhar("nos"), do_qgis("/mActionCapturePoint.svg"), False),
+             lambda: self.desenhar("nos"), proprio("des_no.svg"), True),
             ("Desenhar setor", "Ativar a camada Setores e a ferramenta de desenho",
-             lambda: self.desenhar("setores"), do_qgis("/mActionCapturePolygon.svg"), False),
+             lambda: self.desenhar("setores"), proprio("des_setor.svg"), True),
             ("Desenhar talhão", "Ativar a camada Talhões e a ferramenta de desenho",
-             lambda: self.desenhar("talhoes"), do_qgis("/mActionCapturePolygon.svg"), False),
+             lambda: self.desenhar("talhoes"), proprio("des_talhao.svg"), True),
             ("Desenhar linha de plantio", "Ativar a camada Linhas de plantio e a ferramenta de desenho",
-             lambda: self.desenhar("plantio"), do_qgis("/mActionCaptureLine.svg"), False),
+             lambda: self.desenhar("plantio"), proprio("des_plantio.svg"), True),
         ):
             a = QAction(icone, texto, self.iface.mainWindow())
             a.setToolTip(dica)
             a.triggered.connect(funcao)
+            if na_barra and texto == "Desenhar trecho":
+                self.barra.addSeparator()   # ferramentas de desenho num bloco à parte
             if na_barra:
                 self.barra.addAction(a)
             self.iface.addPluginToMenu(MENU, a)

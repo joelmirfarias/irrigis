@@ -16,6 +16,7 @@ TIPOS_NO = ["Captação", "Bomba", "Cabeçal de controle", "Válvula de setor", 
             "Emissor", "Outro"]
 REDES = ["Sucção", "Adutora", "Principal", "Secundária", "Derivação", "Linha lateral"]
 EMISSORES = ["Gotejador", "Microaspersor", "Aspersor", "Outro"]
+SIM_NAO = ["Sim", "Não"]
 MATERIAIS = ["PVC", "PEAD", "PEBD", "Aço galvanizado", "Outro"]
 ORIGEM_COTA = ["Digitada", "MDE"]
 ORIGEM_NO = ["Desenhado", "Gerado"]
@@ -91,6 +92,12 @@ ESQUEMA = {
             # informações hidráulicas (emissor e lateral). Setor e talhão são independentes
             # (Joelmir, 08/12/2026): um setor pode cobrir parte de um talhão ou pedaços de vários
             ("tipo_emissor", QVariant.String, "Tipo de emissor", EMISSORES),
+            # gotejador autocompensante (Joelmir, 08/12/2026): faixa de compensação e a pressão
+            # pretendida para operar o sistema; os campos só aparecem quando valem
+            ("autocompensante", QVariant.String, "Autocompensante", SIM_NAO),
+            ("pressao_min_mca", QVariant.Double, "Pressão mínima da faixa de compensação (m.c.a.)", None),
+            ("pressao_max_mca", QVariant.Double, "Pressão máxima da faixa de compensação (m.c.a.)", None),
+            ("pressao_operacao_mca", QVariant.Double, "Pressão de operação pretendida (m.c.a.)", None),
             ("espac_emissores_m", QVariant.Double, "Espaçamento entre emissores (m)", None),
             ("vazao_nominal_lh", QVariant.Double, "Vazão nominal do emissor (L/h)", None),
             ("pressao_mca", QVariant.Double, "Pressão de serviço (m.c.a.)", None),
@@ -132,7 +139,7 @@ EMISSOR_TALHAO_SETOR = {"tipo_emissor": "tipo_emissor", "espac_emissores_m": "es
                         "expoente_x": "expoente_x"}
 
 # dica mostrada na lista enquanto nada foi escolhido (valor gravado: vazio)
-DICAS = {"tipo": "Selecione o tipo", "rede": "Selecione a rede", "material": "Selecione o material",
+DICAS = {"autocompensante": "Selecione", "tipo": "Selecione o tipo", "rede": "Selecione a rede", "material": "Selecione o material",
          "tipo_emissor": "Selecione o emissor"}
 # listas que já começam com um valor (não levam dica nem repetem a última escolha)
 COM_PADRAO = {"cota_origem": "'MDE'", "origem": "'Desenhado'"}
@@ -234,8 +241,8 @@ def _formulario(camada, chave):
             camada.setConstraintExpression(i, '"num_setor" >= 1', "O número do setor começa em 1.")
             camada.setFieldConstraint(i, QgsFieldConstraints.ConstraintNotNull)
             camada.setFieldConstraint(i, QgsFieldConstraints.ConstraintUnique)
-    if chave == "nos":
-        _layout_nos(camada)
+    if chave in GRUPOS:
+        _layout_grupos(camada, chave)
     if chave == "trechos":
         # repete também o diâmetro, a PN e o código do tubo: menos cliques ao desenhar
         cfg = camada.editFormConfig()
@@ -244,26 +251,49 @@ def _formulario(camada, chave):
         camada.setEditFormConfig(cfg)
 
 
-def _layout_nos(camada):
-    """Formulário do nó montado campo a campo: a cota do nível da água só aparece na captação."""
+# campos que só aparecem em certa condição: campo -> (título da caixa, expressão)
+GRUPOS = {
+    "nos": {"nivel_agua_m": ("Captação", "\"tipo\" = 'Captação'")},
+    "setores": {
+        "autocompensante": ("Gotejador", "\"tipo_emissor\" = 'Gotejador'"),
+        "pressao_min_mca": ("Autocompensante",
+                            "\"tipo_emissor\" = 'Gotejador' AND \"autocompensante\" = 'Sim'"),
+        "pressao_max_mca": ("Autocompensante",
+                            "\"tipo_emissor\" = 'Gotejador' AND \"autocompensante\" = 'Sim'"),
+        "pressao_operacao_mca": ("Autocompensante",
+                                 "\"tipo_emissor\" = 'Gotejador' AND \"autocompensante\" = 'Sim'"),
+    },
+}
+
+
+def _layout_grupos(camada, chave):
+    """Formulário montado campo a campo; os campos de GRUPOS ficam numa caixa que só aparece
+    quando vale (ex.: cota do nível da água só na captação; faixa de compensação só no
+    gotejador autocompensante). Campos seguidos com o mesmo título ficam na mesma caixa."""
     cfg = camada.editFormConfig()
     cfg.setLayout(QgsEditFormConfig.TabLayout)
     raiz = cfg.invisibleRootContainer()
     raiz.clear()
-    for nome, _t, _a, _op in ESQUEMA["nos"]["campos"]:
+    grupos = GRUPOS[chave]
+    caixa, titulo_atual = None, None
+    for nome, _t, _a, _op in ESQUEMA[chave]["campos"]:
         i = camada.fields().indexOf(nome)
         if i < 0:
             continue
-        if nome == "nivel_agua_m":
-            caixa = QgsAttributeEditorContainer("Captação", raiz)
-            try:
-                caixa.setType(Qgis.AttributeEditorContainerType.GroupBox)
-            except AttributeError:  # QGIS antes da 3.32
-                caixa.setIsGroupBox(True)
-            caixa.setVisibilityExpression(QgsOptionalExpression(QgsExpression("\"tipo\" = 'Captação'")))
+        if nome in grupos:
+            titulo, expr = grupos[nome]
+            if caixa is None or titulo != titulo_atual:
+                caixa = QgsAttributeEditorContainer(titulo, raiz)
+                try:
+                    caixa.setType(Qgis.AttributeEditorContainerType.GroupBox)
+                except AttributeError:  # QGIS antes da 3.32
+                    caixa.setIsGroupBox(True)
+                caixa.setVisibilityExpression(QgsOptionalExpression(QgsExpression(expr)))
+                raiz.addChildElement(caixa)
+                titulo_atual = titulo
             caixa.addChildElement(QgsAttributeEditorField(nome, i, caixa))
-            raiz.addChildElement(caixa)
         else:
+            caixa, titulo_atual = None, None
             raiz.addChildElement(QgsAttributeEditorField(nome, i, raiz))
     camada.setEditFormConfig(cfg)
 

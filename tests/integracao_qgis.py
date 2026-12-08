@@ -59,6 +59,8 @@ pl.ligar_rede()
 from qgis.PyQt.QtWidgets import QFileDialog
 QFileDialog.getExistingDirectory = staticmethod(lambda *a: out)
 pl.exportar_csv()
+sc0 = open(f"{out}/irrigis_setores.csv", encoding="utf-8-sig").read().splitlines()
+assert sc0[1].endswith(";D1;T1") and sc0[2].endswith(";T2 T1"), sc0
 for n in ("trechos", "nos", "setores", "talhoes", "plantio"):
     print(open(f"{out}/irrigis_{n}.csv", encoding="utf-8-sig").read())
 # reabrir o gpkg sem o projeto: formulário/estilo voltam?
@@ -114,6 +116,17 @@ assert abs(pa.geometry().length() - 120) < 1e-6
 sem_numero = [f["id"] for f in c["nos"].getFeatures() if f["conexoes"] is None or str(f["conexoes"]) == "NULL"]
 print("nós sem nº de trechos ligados:", sem_numero)
 assert not sem_numero
+# lateral pega o talhão; setores trazem cavalete e caminho até a captação
+pl.ligar_rede(); pl.exportar_csv()
+lats = [f for f in c["trechos"].getFeatures() if f["rede"] == "Linha lateral"]
+print("talhão das laterais:", [f["talhao"] for f in lats])
+assert sorted(str(f["talhao"]) for f in lats) == ["NULL", "TL1", "TL1", "TL1"]  # L9 fica fora dos talhões
+assert all(str(f["talhao"]) in ("NULL", "None") for f in c["trechos"].getFeatures() if f["rede"] != "Linha lateral")
+sc = open(f"{out}/irrigis_setores.csv", encoding="utf-8-sig").read().splitlines()
+print("\n".join(sc))
+assert sc[0].endswith("Cavalete (nó);Trechos do cavalete até a captação")
+tr = open(f"{out}/irrigis_trechos.csv", encoding="utf-8-sig").read().splitlines()
+assert tr[0].split(";")[4] == "Talhão (só lateral)", tr[0]
 # curvas de nível: MDE cai 1 m a cada 50 m em x; TL1 vai de x=30 a 150
 from irrigis import curvas
 r = curvas.gerar(c["talhoes"], mde, 0.5, gp)

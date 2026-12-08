@@ -49,6 +49,8 @@ A cota digitada à mão nunca é trocada pelo MDE, e o tipo de nó escolhido pel
 | Linhas de plantio | linha | id, *talhão* (pego sozinho ao desenhar a linha sobre um talhão), *comprimento*, observação. Cultura e espaçamentos ficam no talhão; o CSV da linha traz os do talhão dela. |
 
 ## Os CSV na planilha
+A lateral leva o talhão onde está (campo *Talhão*, preenchido por Ligar rede e Atualizar projeto pelo ponto do meio da lateral); a planilha busca nele os dados do emissor. O CSV de setores traz o *cavalete* de cada setor e os *trechos do cavalete até a captação* (ids separados por espaço), para a planilha somar a perda da principal, adutora e sucção com a vazão do setor que está operando.
+
 Arquivos: `irrigis_trechos.csv`, `irrigis_nos.csv`, `irrigis_setores.csv`, `irrigis_talhoes.csv` e `irrigis_plantio.csv`.
 Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel pt-BR; no Power Query use ponto e vírgula).
 
@@ -63,7 +65,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.7.4. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.8.0. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

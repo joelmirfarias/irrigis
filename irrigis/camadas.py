@@ -67,6 +67,7 @@ ESQUEMA = {
             ("pn", QVariant.String, "Classe de pressão (PN)", None),
             ("vazao_lh", QVariant.Double, "Vazão própria do trecho (L/h)", None),
             ("setor", QVariant.Int, "Setor", "ro"),
+            ("talhao", QVariant.String, "Talhão (só lateral)", "ro"),
             ("comprimento_m", QVariant.Double, "Comprimento (m)", "len"),
             ("no_montante", QVariant.String, "Nó de montante", "ro"),
             ("no_jusante", QVariant.String, "Nó de jusante", "ro"),

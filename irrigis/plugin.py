@@ -98,6 +98,14 @@ def _plantio(camada, talhao_em, crs, ctx, elipsoide):
 DO_TALHAO = ("cultura", "espac_linhas_m", "espac_plantas_m")
 
 
+def _talhao_lateral(g, rede, talhao_em):
+    """Talhão da lateral (pelo ponto do meio dela); os outros trechos ficam sem talhão."""
+    if rede != REDE_LATERAL or g is None or g.isEmpty():
+        return None
+    meio = g.interpolate(g.length() / 2.0)
+    return talhao_em(meio) if not meio.isEmpty() else None
+
+
 def _novo_id():
     return uuid.uuid4().hex[:8]
 
@@ -779,6 +787,8 @@ class IrriGIS:
         setor_tre, avisos_setor = self._setor_trechos(ltre, setor_em, tol_m)
         avisos.extend(avisos_setor)
         tf = ltre.fields()
+        i_tal_t = ltre.fields().indexOf("talhao")
+        rede_t = {t.id: t.rede for t in trechos}
         col = {k: tf.indexOf(k) for k in ("setor", "comprimento_m", "no_montante", "no_jusante", "trecho_montante",
                                           "nivel", "ordem", "cota_montante_m", "cota_jusante_m")}
         # ponta ligada a um nó a até a tolerância dele: a ponta vai para cima do nó, para o
@@ -805,6 +815,8 @@ class IrriGIS:
             m = mudancas_tre.setdefault(fid, {})
             m[col["comprimento_m"]] = da.measureLength(g)
             m[col["setor"]] = setor_tre.get(fid)
+            if i_tal_t >= 0:
+                m[i_tal_t] = _talhao_lateral(g, rede_t.get(tid), talhao_em)
             m[col["no_montante"]] = tl.no_montante if tl else None
             m[col["no_jusante"]] = tl.no_jusante if tl else None
             m[col["trecho_montante"]] = tl.trecho_montante if tl else None
@@ -907,6 +919,7 @@ class IrriGIS:
             g.transform(para_trechos)
             mud_nos[f.id()] = {i_set: setor_em(g)}
         col_set, col_comp = ltre.fields().indexOf("setor"), ltre.fields().indexOf("comprimento_m")
+        i_tal_t = ltre.fields().indexOf("talhao")
         setor_tre, avisos_setor = self._setor_trechos(ltre, setor_em, tol_m)
         mud_tre = {}
         for f in ltre.getFeatures():
@@ -914,6 +927,8 @@ class IrriGIS:
             if g.isEmpty():
                 continue
             mud_tre[f.id()] = {col_comp: da.measureLength(g), col_set: setor_tre.get(f.id())}
+            if i_tal_t >= 0:
+                mud_tre[f.id()][i_tal_t] = _talhao_lateral(g, _valor(f["rede"]), talhao_em)
 
         ok = True
         ok &= lnos.dataProvider().changeAttributeValues(mud_nos) if mud_nos else True
@@ -1117,7 +1132,7 @@ class IrriGIS:
             return out
 
         colunas_t = [(k, a) for k, _t, a, _o in camadas.ESQUEMA["trechos"]["campos"]]
-        ord_t = ["ordem", "id", "rede", "setor", "trecho_montante", "no_montante", "no_jusante", "nivel",
+        ord_t = ["ordem", "id", "rede", "setor", "talhao", "trecho_montante", "no_montante", "no_jusante", "nivel",
                  "comprimento_m", "cota_montante_m", "cota_jusante_m", "vazao_lh", "ref_tubo", "material", "diametro_mm",
                  "pn", "obs"]
         colunas_t = sorted(colunas_t, key=lambda c: ord_t.index(c[0]) if c[0] in ord_t else len(ord_t))
@@ -1154,6 +1169,16 @@ class IrriGIS:
                 cols = cols[:i] + [("cultura", "Cultura (do talhão)"),
                                    ("espac_linhas_m", "Espaçamento entre linhas (m) (do talhão)"),
                                    ("espac_plantas_m", "Espaçamento entre plantas (m) (do talhão)")] + cols[i:]
+            if chave == "setores":
+                # cavalete e trechos do cavalete até a captação: a planilha soma neles a perda do
+                # setor que está operando (topologia, sem cálculo)
+                cam = regras_setor.caminhos(lt)
+                for d in dados:
+                    cav, ids, _av = cam.get(d.get("num_setor"), (None, [], None))
+                    d["cavalete"] = cav
+                    d["caminho"] = " ".join(ids) if ids else None
+                cols = cols + [("cavalete", "Cavalete (nó)"),
+                               ("caminho", "Trechos do cavalete até a captação")]
             dados.sort(key=lambda d: (d.get(ordem) is None, d.get(ordem) if d.get(ordem) is not None else 0))
             arquivos.append((nome, cols, dados))
             extras.append(f"{len(dados)} {camadas.ESQUEMA[chave]['titulo'].lower()}")

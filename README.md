@@ -46,12 +46,12 @@ A cota digitada à mão nunca é trocada pelo MDE, e o tipo de nó escolhido pel
 |---|---|---|
 | Nós | ponto | id, tipo (Captação, Bomba, Cabeçal de controle, Válvula de setor, Junção, Passagem, Ponta, Registro, Filtro, Hidrante, Emissor, Outro), nome, vazão (L/h), cota (m), origem da cota (começa em MDE), cota do nível da água (m; o campo só aparece quando o tipo é Captação), *setor* (o do polígono de setor onde o nó está ou, fora dele, o da secundária ligada; o cavalete fica sem setor, porque pertence à principal), observação |
 | Trechos | linha | id, rede (Sucção, Adutora, Principal, Secundária, Derivação, Linha lateral), código do tubo, material, diâmetro (mm), PN, vazão própria (L/h), *setor*, *comprimento*, *nó de montante*, *nó de jusante*, *trecho de montante*, *nível*, *ordem de cálculo*, *cotas de montante e jusante*, observação |
-| Setores | polígono | número, nome, *talhão* (o setor é filho de um talhão: pego pelo ponto de dentro do polígono), dados hidráulicos (tipo de emissor, espaçamento entre emissores, vazão nominal, pressão de serviço, diâmetro interno da lateral, k, x), *área (ha)*, observação |
+| Setores | polígono | número, nome, dados hidráulicos (tipo de emissor, espaçamento entre emissores, vazão nominal, pressão de serviço, diâmetro interno da lateral, k, x), *área (ha)*, observação |
 | Talhões | polígono | id, nome, cultura, espaçamentos entre linhas e entre plantas, *área (ha)*, observação |
 | Linhas de plantio | linha | id, *talhão* (pego sozinho ao desenhar a linha sobre um talhão), *comprimento*, observação. Cultura e espaçamentos ficam no talhão; o CSV da linha traz os do talhão dela. |
 
 ## Os CSV na planilha
-Talhão guarda informações agronômicas e setor guarda as hidráulicas (desde 0.9.0). A linha de plantio é filha de um talhão, a lateral é filha de um setor e o setor é filho de um talhão; a planilha busca os dados do emissor no setor da lateral. Projetos até a 0.8 tinham o emissor no talhão: ao abrir, o plugin copia esses dados para cada setor que ainda não tem nenhum. O CSV de setores traz o *cavalete* de cada setor e os *trechos do cavalete até a captação* (ids separados por espaço), para a planilha somar a perda da principal, adutora e sucção com a vazão do setor que está operando.
+Talhão guarda informações agronômicas e setor guarda as hidráulicas (desde 0.9.0). A linha de plantio é filha de um talhão e a lateral é filha de um setor; setor e talhão são independentes (um setor pode cobrir parte de um talhão ou pedaços de vários); a planilha busca os dados do emissor no setor da lateral. Projetos até a 0.8 tinham o emissor no talhão: ao abrir, o plugin copia esses dados para cada setor que ainda não tem nenhum. O CSV de setores traz o *cavalete* de cada setor e os *trechos do cavalete até a captação* (ids separados por espaço), para a planilha somar a perda da principal, adutora e sucção com a vazão do setor que está operando.
 
 Arquivos: `irrigis_trechos.csv`, `irrigis_nos.csv`, `irrigis_setores.csv`, `irrigis_talhoes.csv` e `irrigis_plantio.csv`.
 Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel pt-BR; no Power Query use ponto e vírgula).
@@ -67,7 +67,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.9.0. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.9.1. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

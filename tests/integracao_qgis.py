@@ -137,10 +137,9 @@ assert abs(pa.geometry().length() - 120) < 1e-6
 sem_numero = [f["id"] for f in c["nos"].getFeatures() if f["conexoes"] is None or str(f["conexoes"]) == "NULL"]
 print("nós sem nº de trechos ligados:", sem_numero)
 assert not sem_numero
-# setor pega o talhão; cavalete fica sem setor; setores trazem cavalete e caminho até a captação
+# setor independente do talhão; cavalete fica sem setor; setores trazem cavalete e caminho até a captação
 pl.ligar_rede(); pl.exportar_csv()
-print("talhão dos setores:", {f["num_setor"]: f["talhao"] for f in c["setores"].getFeatures()})
-assert {f["num_setor"]: f["talhao"] for f in c["setores"].getFeatures()} == {1: "TL1", 2: "TL1"}
+assert c["setores"].fields().indexOf("talhao") < 0
 assert c["trechos"].fields().indexOf("talhao") < 0
 nos_set = {f["id"]: f["setor"] for f in c["nos"].getFeatures()}
 print("setor dos nós:", nos_set)

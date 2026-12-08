@@ -98,28 +98,6 @@ def _plantio(camada, talhao_em, crs, ctx, elipsoide):
 DO_TALHAO = ("cultura", "espac_linhas_m", "espac_plantas_m")
 
 
-def _talhao_setores(lset, talhao_em, crs, ctx):
-    """Talhão de cada setor (o setor é filho de um talhão): o que contém um ponto de dentro dele."""
-    if lset is None or lset.fields().indexOf("talhao") < 0:
-        return {}
-    i = lset.fields().indexOf("talhao")
-    transf = QgsCoordinateTransform(lset.crs(), crs, ctx)
-    out = {}
-    for f in lset.getFeatures():
-        g = QgsGeometry(f.geometry())
-        if g.isEmpty():
-            continue
-        g.transform(transf)
-        out[f.id()] = {i: talhao_em(g.pointOnSurface())}
-    return out
-
-
-def _juntar(a, b):
-    for fid, m in b.items():
-        a.setdefault(fid, {}).update(m)
-    return a
-
-
 def emissor_para_setor(lset, ltal):
     """Projetos até a 0.8: os dados do emissor e da lateral estavam no talhão. Copia para cada
     setor que ainda não tem nenhum deles os do talhão onde o setor está. Devolve quantos setores."""
@@ -767,7 +745,6 @@ class IrriGIS:
         # --- setores e talhões: área de cada um e "em qual polígono está" para nós, trechos e plantio
         setor_em, mud_set = _poligonos(lset, "num_setor", crs, ctx, da.ellipsoid())
         talhao_em, mud_tal = _poligonos(c.get("talhoes"), "id", crs, ctx, da.ellipsoid())
-        _juntar(mud_set, _talhao_setores(lset, talhao_em, crs, ctx))
 
         # --- cota pelo MDE
         amostrar = None
@@ -961,7 +938,6 @@ class IrriGIS:
         da.setEllipsoid(elipsoide)
         setor_em, mud_set = _poligonos(c.get("setores"), "num_setor", crs, ctx, elipsoide)
         talhao_em, mud_tal = _poligonos(c.get("talhoes"), "id", crs, ctx, elipsoide)
-        _juntar(mud_set, _talhao_setores(c.get("setores"), talhao_em, crs, ctx))
 
         col_set, col_comp = ltre.fields().indexOf("setor"), ltre.fields().indexOf("comprimento_m")
         setor_tre, avisos_setor = self._setor_trechos(ltre, setor_em, tol_m)

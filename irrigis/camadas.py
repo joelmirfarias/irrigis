@@ -92,12 +92,11 @@ ESQUEMA = {
             # informações hidráulicas (emissor e lateral). Setor e talhão são independentes
             # (Joelmir, 08/12/2026): um setor pode cobrir parte de um talhão ou pedaços de vários
             ("tipo_emissor", QVariant.String, "Tipo de emissor", EMISSORES),
-            # gotejador autocompensante (Joelmir, 08/12/2026): faixa de compensação e a pressão
-            # pretendida para operar o sistema; os campos só aparecem quando valem
+            # gotejador autocompensante (Joelmir, 08/12/2026): faixa de compensação; os campos só
+            # aparecem quando valem. A pressão de operação é a própria pressão de serviço
             ("autocompensante", QVariant.String, "Autocompensante", SIM_NAO),
             ("pressao_min_mca", QVariant.Double, "Pressão mínima da faixa de compensação (m.c.a.)", None),
             ("pressao_max_mca", QVariant.Double, "Pressão máxima da faixa de compensação (m.c.a.)", None),
-            ("pressao_operacao_mca", QVariant.Double, "Pressão de operação pretendida (m.c.a.)", None),
             ("espac_emissores_m", QVariant.Double, "Espaçamento entre emissores (m)", None),
             ("vazao_nominal_lh", QVariant.Double, "Vazão nominal do emissor (L/h)", None),
             ("pressao_mca", QVariant.Double, "Pressão de serviço (m.c.a.)", None),
@@ -260,8 +259,6 @@ GRUPOS = {
                             "\"tipo_emissor\" = 'Gotejador' AND \"autocompensante\" = 'Sim'"),
         "pressao_max_mca": ("Autocompensante",
                             "\"tipo_emissor\" = 'Gotejador' AND \"autocompensante\" = 'Sim'"),
-        "pressao_operacao_mca": ("Autocompensante",
-                                 "\"tipo_emissor\" = 'Gotejador' AND \"autocompensante\" = 'Sim'"),
     },
 }
 

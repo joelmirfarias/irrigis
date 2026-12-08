@@ -65,7 +65,7 @@ ls_ = c["setores"]
 cx = {e.name(): e for e in ls_.editFormConfig().invisibleRootContainer().children()}
 assert "Gotejador" in cx["Gotejador"].visibilityExpression().data().expression()
 auto = cx["Autocompensante"]
-assert [f.name() for f in auto.children()] == ["pressao_min_mca", "pressao_max_mca", "pressao_operacao_mca"]
+assert [f.name() for f in auto.children()] == ["pressao_min_mca", "pressao_max_mca"]
 assert "'Sim'" in auto.visibilityExpression().data().expression()
 
 class Bar:

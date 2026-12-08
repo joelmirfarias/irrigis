@@ -111,6 +111,9 @@ print("limpeza:", "PA" in ids_t, "PB" in ids_t, "NX" in ids_n, "NS" in ids_n, id
 assert "PA" in ids_t and "PB" not in ids_t and "NX" not in ids_n and "NS" not in ids_n and ids_n["ND"] == 0
 pa = [f for f in c["trechos"].getFeatures() if f["id"] == "PA"][0]
 assert abs(pa.geometry().length() - 120) < 1e-6
+sem_numero = [f["id"] for f in c["nos"].getFeatures() if f["conexoes"] is None or str(f["conexoes"]) == "NULL"]
+print("nós sem nº de trechos ligados:", sem_numero)
+assert not sem_numero
 # curvas de nível: MDE cai 1 m a cada 50 m em x; TL1 vai de x=30 a 150
 from irrigis import curvas
 r = curvas.gerar(c["talhoes"], mde, 0.5, gp)

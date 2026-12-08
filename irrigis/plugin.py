@@ -725,6 +725,19 @@ class IrriGIS:
         cota_no = {}
         novos = []
         atuais = {f.id(): f for f in lnos.getFeatures()}
+        # trechos ligados em cada nó (nó novo vinha sem esse número e não ficava vermelho quando devia)
+        i_con = flds.indexOf("conexoes")
+        # conta as pontas de trecho a até a tolerância do nó (ligado ou não à captação)
+        celula = {}
+        for t in trechos:
+            for p in (t.inicio, t.fim):
+                celula.setdefault((int(p[0] // tol), int(p[1] // tol)), []).append(p)
+        grau = {}
+        for n in r.nos.values():
+            cx, cy = int(n.x // tol), int(n.y // tol)
+            grau[n.id] = sum(1 for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                             for p in celula.get((cx + dx, cy + dy), [])
+                             if (p[0] - n.x) ** 2 + (p[1] - n.y) ** 2 <= tol * tol)
         sem_cota = 0
         for n in r.nos.values():
             p_geo = QgsGeometry.fromPointXY(QgsPointXY(n.x, n.y))
@@ -747,6 +760,8 @@ class IrriGIS:
                 nf["cota_m"] = cota
                 nf["cota_origem"] = origem
                 nf["setor"] = setor
+                if i_con >= 0:
+                    nf["conexoes"] = grau.get(n.id, 0)
                 if flds.indexOf("origem") >= 0:
                     nf["origem"] = "Gerado"
                 novos.append(nf)
@@ -756,6 +771,8 @@ class IrriGIS:
                 m[i_cota] = cota
                 m[i_orig] = origem
                 m[i_set] = setor
+                if i_con >= 0:
+                    m[i_con] = grau.get(n.id, 0)
 
         setor_tre, avisos_setor = self._setor_trechos(ltre, setor_em, tol_m)
         avisos.extend(avisos_setor)

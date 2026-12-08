@@ -114,12 +114,13 @@ pl.atualizar_projeto()
 tal = {f["id"]: f["talhao"] for f in c["plantio"].getFeatures()}
 print("talhões após atualizar:", tal)
 assert tal.get("L2") == "TL2" and tal.get("L1") == "TL1", tal
-# lateral desenhada à mão encostando no meio de uma derivação: Atualizar projeto corta a derivação ali
+# lateral desenhada à mão encostando no meio de uma derivação: a derivação fica inteira (Joelmir, 08/12/2026)
 add(c["trechos"], QgsGeometry.fromPolylineXY([P(500, 0), P(600, 0)]), id="D9", rede="Derivação")
 add(c["trechos"], QgsGeometry.fromPolylineXY([P(550, 0.2), P(550, 40)]), id="L9", rede="Linha lateral")
 n2 = c["trechos"].featureCount(); pl.atualizar_projeto()
 print("trechos antes/depois de conectar a lateral L9:", n2, c["trechos"].featureCount())
-assert c["trechos"].featureCount() == n2 + 1
+assert c["trechos"].featureCount() == n2
+assert [f.geometry().length() for f in c["trechos"].getFeatures() if f["id"] == "D9"] == [100.0]
 # limpeza de nós: principal cortada por um nó gerado (sobra de lateral apagada) volta a ser um trecho só;
 # nó gerado solto é apagado (o teste responde Sim); nó desenhado solto só recebe aviso
 add(c["trechos"], QgsGeometry.fromPolylineXY([P(0, -100), P(50, -100)]), id="PA", rede="Principal", material="PVC", diametro_mm=75.0)
@@ -137,8 +138,15 @@ assert abs(pa.geometry().length() - 120) < 1e-6
 sem_numero = [f["id"] for f in c["nos"].getFeatures() if f["conexoes"] is None or str(f["conexoes"]) == "NULL"]
 print("nós sem nº de trechos ligados:", sem_numero)
 assert not sem_numero
+# derivação inteira com laterais no meio: segunda captação ligada à D9
+add(c["nos"], QgsGeometry.fromPointXY(P(500, -80)), id="C2", tipo="Captação", nivel_agua_m=90.0)
+add(c["nos"], QgsGeometry.fromPointXY(P(500, -60)), id="B2", tipo="Bomba")
+add(c["trechos"], QgsGeometry.fromPolylineXY([P(500, -80), P(500, -60)]), id="S2", rede="Sucção")
+add(c["trechos"], QgsGeometry.fromPolylineXY([P(500, -60), P(500, 0)]), id="P2", rede="Principal")
+add(c["trechos"], QgsGeometry.fromPolylineXY([P(580, 0), P(580, 40)]), id="L10", rede="Linha lateral")
+add(c["trechos"], QgsGeometry.fromPolylineXY([P(600, 0), P(600, 40)]), id="L11", rede="Linha lateral")
 # setor independente do talhão; cavalete fica sem setor; setores trazem cavalete e caminho até a captação
-pl.ligar_rede(); pl.exportar_csv()
+pl.ligar_rede(); pl.ligar_rede(); pl.exportar_csv()
 assert c["setores"].fields().indexOf("talhao") < 0
 assert c["trechos"].fields().indexOf("talhao") < 0
 nos_set = {f["id"]: f["setor"] for f in c["nos"].getFeatures()}
@@ -150,6 +158,16 @@ print("\n".join(sc))
 assert sc[0].endswith("Cavalete (nó);Trechos do cavalete até a captação")
 tr = open(f"{out}/irrigis_trechos.csv", encoding="utf-8-sig").read().splitlines()
 assert tr[0].split(";")[4] == "Trecho de montante", tr[0]
+assert tr[0].split(";")[5] == "Distância na linha de montante (m)", tr[0]
+print("\n".join(tr))
+lin = {l.split(";")[1]: l.split(";") for l in tr[1:]}
+d9 = [f for f in c["trechos"].getFeatures() if f["rede"] == "Derivação"]
+assert len(d9) == 1, [(f["id"], f.geometry().asWkt()) for f in d9]   # inteira de 550 a 600
+did = d9[0]["id"]
+for lid, dist in (("L9", 0.0), ("L10", 30.0), ("L11", 50.0)):
+    assert lin[lid][4] == did, (lid, lin[lid])
+    assert abs(float(lin[lid][5].replace(",", ".")) - dist) < 0.5, (lid, lin[lid])
+assert int(lin[lid][0]) < int(lin[did][0])
 # curvas de nível: MDE cai 1 m a cada 50 m em x; TL1 vai de x=30 a 150
 from irrigis import curvas
 r = curvas.gerar(c["talhoes"], mde, 0.5, gp)

@@ -58,11 +58,42 @@ def test_ponta_de_lateral_na_principal_nao_segura_o_no():
     assert len(r.unir) == 1 and r.unir[0][3] == ["n38"]
 
 
-def test_lateral_em_juncao_com_derivacao_segura_o_no():
+def test_derivacao_unida_na_juncao_da_lateral_e_o_no_fica():
+    # derivação inteira (Joelmir, 08/12/2026): os pedaços se unem, o nó da lateral fica
+    nos = [NoInfo("j", 100, 0, True), NoInfo("k", 200, 0, True)]
+    der = ("Derivação", "PVC", 50.0, None, None)
+    lat = ("Linha lateral", None, None, None, None)
+    trechos = {
+        "D1": ([(0, 0), (100, 0)], der),
+        "D2": ([(100, 0), (200, 0)], der),
+        "D3": ([(200, 0), (300, 0)], der),
+        "L1": ([(100, 0), (100, 30)], lat),
+        "L2": ([(100, -30), (100, 0)], lat),   # espinha de peixe
+        "L3": ([(200, 0), (200, 30)], lat),
+    }
+    r = limpar(nos, trechos, 0.1)
+    assert len(r.unir) == 1 and r.derivacoes_unidas == 2
+    fica, verts, apagados, nos_fora = r.unir[0]
+    assert sorted(apagados + [fica]) == ["D1", "D2", "D3"] and nos_fora == []
+    assert {verts[0], verts[-1]} == {(0, 0), (300, 0)}
+    assert r.conexoes["j"] == 4 and r.conexoes["k"] == 3
+    assert r.soltos_gerados == []
+
+
+def test_derivacoes_diferentes_nao_se_unem_na_juncao():
     nos = [NoInfo("j", 100, 0, True)]
     trechos = {
         "D1": ([(0, 0), (100, 0)], ("Derivação", "PVC", 50.0, None, None)),
-        "D2": ([(100, 0), (200, 0)], ("Derivação", "PVC", 50.0, None, None)),
+        "D2": ([(100, 0), (200, 0)], ("Derivação", "PVC", 32.0, None, None)),
         "L1": ([(100, 0), (100, 30)], ("Linha lateral", None, None, None, None)),
     }
     assert limpar(nos, trechos, 0.1).unir == []
+
+
+def test_derivacao_cortada_sem_no_ainda_e_unida():
+    # cortada nesta ligação: o nó da junção ainda não existe
+    der = ("Derivação", None, None, None, None)
+    trechos = {"D1": ([(0, 0), (100, 0)], der), "D2": ([(100, 0), (200, 0)], der),
+               "L1": ([(100, 0), (100, 30)], ("Linha lateral", None, None, None, None))}
+    r = limpar([], trechos, 0.1)
+    assert len(r.unir) == 1 and r.unir[0][3] == [] and r.conexoes == {}

@@ -85,8 +85,8 @@ ESQUEMA = {
         "campos": [
             ("num_setor", QVariant.Int, "Número do setor", "num"),
             ("nome", QVariant.String, "Nome", None),
-            # o setor é filho de um talhão; guarda as informações hidráulicas (emissor e lateral)
-            ("talhao", QVariant.String, "Talhão", "ro"),
+            # informações hidráulicas (emissor e lateral). Setor e talhão são independentes
+            # (Joelmir, 08/12/2026): um setor pode cobrir parte de um talhão ou pedaços de vários
             ("tipo_emissor", QVariant.String, "Tipo de emissor", EMISSORES),
             ("espac_emissores_m", QVariant.Double, "Espaçamento entre emissores (m)", None),
             ("vazao_nominal_lh", QVariant.Double, "Vazão nominal do emissor (L/h)", None),
@@ -386,14 +386,9 @@ def expressao_talhao(id_camada_talhoes):
             "length(geometry(@parent)) / 2))))" % id_camada_talhoes)
 
 
-def expressao_talhao_setor(id_camada_talhoes):
-    """Talhão do setor: o que contém um ponto de dentro do polígono do setor."""
-    return ("array_first(aggregate(layer:='%s', aggregate:='array_agg', expression:=\"id\", "
-            "filter:=intersects($geometry, point_on_surface(geometry(@parent)))))" % id_camada_talhoes)
-
-
 def vincular_talhao(plantio, talhoes, setores=None):
-    """Faz a linha de plantio e o setor pegarem sozinhos o talhão onde são desenhados."""
+    """Faz a linha de plantio pegar sozinha o talhão onde é desenhada. O setor não tem talhão
+    (projetos da 0.9.0 tinham: o valor padrão é tirado)."""
     if talhoes is None:
         return
     if plantio is not None:
@@ -403,7 +398,7 @@ def vincular_talhao(plantio, talhoes, setores=None):
     if setores is not None:
         i = setores.fields().indexOf("talhao")
         if i >= 0:
-            setores.setDefaultValueDefinition(i, QgsDefaultValue(expressao_talhao_setor(talhoes.id()), True))
+            setores.setDefaultValueDefinition(i, QgsDefaultValue())
 
 
 def achar(chave):

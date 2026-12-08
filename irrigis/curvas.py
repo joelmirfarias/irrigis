@@ -4,6 +4,7 @@
 Técnica genérica de SIG (GDAL ContourGenerate), sem cálculo hidráulico. As curvas são gravadas
 na camada curvas_nivel do .gpkg do projeto, substituindo as anteriores.
 """
+import os
 import uuid
 
 from osgeo import gdal, ogr
@@ -113,7 +114,8 @@ def gerar(talhoes, mde, intervalo, caminho_gpkg):
     op = QgsVectorFileWriter.SaveVectorOptions()
     op.driverName = "GPKG"
     op.layerName = TABELA
-    op.actionOnExistingFile = QgsVectorFileWriter.CreateOrOverwriteLayer
+    op.actionOnExistingFile = (QgsVectorFileWriter.CreateOrOverwriteLayer if os.path.exists(caminho_gpkg)
+                               else QgsVectorFileWriter.CreateOrOverwriteFile)
     res = QgsVectorFileWriter.writeAsVectorFormatV3(mem, caminho_gpkg, ctx, op)
     if res[0] != QgsVectorFileWriter.NoError:
         out["erro"] = "Não consegui gravar as curvas no .gpkg: " + str(res[1])

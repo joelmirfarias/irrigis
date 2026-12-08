@@ -131,15 +131,6 @@ class IrriGIS:
             ("Atualizar projeto", "Recalcular o que vem do desenho sem mexer na rede: talhão de cada linha de "
                                   "plantio, setor de nós e trechos, comprimentos e áreas",
              self.atualizar_projeto, do_qgis("/mActionRefresh.svg"), True),
-            ("Gerar laterais", "Criar as laterais (Linha lateral) a partir das linhas de plantio: estica cada "
-                               "linha até a derivação e divide a derivação no ponto de encontro",
-             self.gerar_laterais, proprio("laterais.svg"), True),
-            ("Exportar CSV", "Exportar os dados em CSV para a planilha de cálculo", self.exportar_csv,
-             proprio("exportar.svg"), True),
-            ("Curvas de nível", "Gerar curvas de nível do MDE dentro dos talhões", self.curvas_nivel,
-             do_qgis("/mIconRaster.svg"), False),
-            ("Folha ABNT", "Montar a prancha do desenho em folha no padrão ABNT", self.folha_abnt,
-             proprio("folha.svg"), False),
             ("Desenhar trecho", "Ativar a camada Trechos e a ferramenta de desenho",
              lambda: self.desenhar("trechos"), proprio("des_trecho.svg"), True),
             ("Desenhar nó", "Ativar a camada Nós e a ferramenta de desenho",
@@ -150,11 +141,20 @@ class IrriGIS:
              lambda: self.desenhar("talhoes"), proprio("des_talhao.svg"), True),
             ("Desenhar linha de plantio", "Ativar a camada Linhas de plantio e a ferramenta de desenho",
              lambda: self.desenhar("plantio"), proprio("des_plantio.svg"), True),
+            ("Gerar laterais", "Criar as laterais (Linha lateral) a partir das linhas de plantio: estica cada "
+                               "linha até a derivação e divide a derivação no ponto de encontro",
+             self.gerar_laterais, proprio("laterais.svg"), True),
+            ("Exportar CSV", "Exportar os dados em CSV para a planilha de cálculo", self.exportar_csv,
+             proprio("exportar.svg"), True),
+            ("Curvas de nível", "Gerar curvas de nível do MDE dentro dos talhões", self.curvas_nivel,
+             do_qgis("/mIconRaster.svg"), False),
+            ("Folha ABNT", "Montar a prancha do desenho em folha no padrão ABNT", self.folha_abnt,
+             proprio("folha.svg"), False),
         ):
             a = QAction(icone, texto, self.iface.mainWindow())
             a.setToolTip(dica)
             a.triggered.connect(funcao)
-            if na_barra and texto == "Desenhar trecho":
+            if na_barra and texto in ("Desenhar trecho", "Gerar laterais"):
                 self.barra.addSeparator()   # ferramentas de desenho num bloco à parte
             if na_barra:
                 self.barra.addAction(a)

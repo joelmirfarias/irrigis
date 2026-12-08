@@ -111,6 +111,21 @@ print("limpeza:", "PA" in ids_t, "PB" in ids_t, "NX" in ids_n, "NS" in ids_n, id
 assert "PA" in ids_t and "PB" not in ids_t and "NX" not in ids_n and "NS" not in ids_n and ids_n["ND"] == 0
 pa = [f for f in c["trechos"].getFeatures() if f["id"] == "PA"][0]
 assert abs(pa.geometry().length() - 120) < 1e-6
+# curvas de nível: MDE cai 1 m a cada 50 m em x; TL1 vai de x=30 a 150
+from irrigis import curvas
+r = curvas.gerar(c["talhoes"], mde, 0.5, gp)
+print("curvas:", r)
+lc = curvas.carregar(gp)
+cotas = sorted(f["cota_m"] for f in lc.getFeatures())
+print("cotas das curvas:", cotas, [f["mestra"] for f in lc.getFeatures()])
+assert r["erro"] is None and lc.featureCount() == r["n"] > 0
+for f in lc.getFeatures():   # todas dentro de algum talhão
+    assert any(t.geometry().buffer(0.01, 4).contains(f.geometry()) for t in c["talhoes"].getFeatures())
+assert 98.0 in cotas and 99.0 in cotas
+r2 = curvas.gerar(c["talhoes"], mde, 1.0, gp)   # de novo: substitui, não duplica
+curvas.carregar(gp)
+assert lc.featureCount() == r2["n"] < r["n"], (lc.featureCount(), r2, r)
+assert len([l for l in QgsProject.instance().mapLayers().values() if l.name() == curvas.TITULO]) == 1
 from irrigis.layout import create_layout
 create_layout(Iface(), "Rede de teste", "Joelmir", "A3")
 app.exitQgis()

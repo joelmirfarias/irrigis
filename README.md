@@ -12,6 +12,8 @@ O IrriGIS **desenha** a rede de irrigação, os setores, os talhões e as linhas
 3. Aparece a barra **IrriGIS**. O menu *Complementos > IrriGIS* tem também os atalhos de desenho.
 
 ## Botões
+Na barra: Novo projeto, Ligar rede, Atualizar projeto, os cinco botões de desenho (trecho, nó, setor, talhão e linha de plantio, com ícones próprios do IrriGIS), Gerar laterais e Exportar CSV. Só no menu IrriGIS: Abrir projeto, Curvas de nível e Folha ABNT.
+
 | Botão | O que faz |
 |---|---|
 | **Novo projeto** | Cria o `.gpkg` com as camadas, formulários e cores. Se o projeto estiver em graus, pede um sistema em metros (ex.: SIRGAS 2000 / UTM 25S). |
@@ -61,7 +63,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.7.0. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.7.1. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

@@ -693,9 +693,11 @@ class IrriGIS:
                                 "A rede começa na captação: desenhe um nó nela e escolha o tipo Captação. "
                                 "Depois desenhe a sucção até o nó da Bomba.")
             return
+        # captação: vale a cota do nível da água ou a Cota (m) digitada à mão (a do MDE é a do terreno)
         if lnos.fields().indexOf("nivel_agua_m") >= 0:
             for f in lnos.getFeatures():
-                if _valor(f["tipo"]) == TIPO_CAPTACAO and _valor(f["nivel_agua_m"]) is None:
+                if (_valor(f["tipo"]) == TIPO_CAPTACAO and _valor(f["nivel_agua_m"]) is None
+                        and not (_valor(f["cota_m"]) is not None and _valor(f["cota_origem"]) == "Digitada")):
                     avisos.append(f"Captação {_valor(f['id']) or f.id()}: digite a cota do nível da água (m) "
                                   "no formulário do nó (a cota do MDE é a do terreno, não a da água).")
 
@@ -834,7 +836,7 @@ class IrriGIS:
             return
 
         ligados = sum(1 for t in r.trechos.values() if t.no_montante)
-        resumo = (f"{ligados} de {len(trechos)} trechos ligados à entrada; {len(novos)} nós criados nas pontas.")
+        resumo = (f"{ligados} de {len(trechos)} trechos ligados ao início da rede; {len(novos)} nós criados nas pontas.")
         if cortes_lat:
             resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
         if cortes_red:

@@ -49,7 +49,7 @@ ESQUEMA = {
             ("vazao_lh", QVariant.Double, "Vazão (L/h)", None),
             ("cota_m", QVariant.Double, "Cota (m)", None),
             ("cota_origem", QVariant.String, "Origem da cota", ORIGEM_COTA),
-            ("nivel_agua_m", QVariant.Double, "Cota do nível da água (m) - só captação", None),
+            ("nivel_agua_m", QVariant.Double, "Cota do nível da água (m) - só captação, se diferente da cota", None),
             ("setor", QVariant.Int, "Setor", "ro"),
             ("origem", QVariant.String, "Origem", ORIGEM_NO),
             ("conexoes", QVariant.Int, "Trechos ligados", "ro"),

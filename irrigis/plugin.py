@@ -147,7 +147,7 @@ class IrriGIS:
             ("Exportar CSV", "Exportar os dados em CSV para a planilha de cálculo", self.exportar_csv,
              proprio("exportar.svg"), True),
             ("Curvas de nível", "Gerar curvas de nível do MDE dentro dos talhões", self.curvas_nivel,
-             do_qgis("/mIconRaster.svg"), False),
+             proprio("curvas.svg"), False),
             ("Folha ABNT", "Montar a prancha do desenho em folha no padrão ABNT", self.folha_abnt,
              proprio("folha.svg"), False),
         ):

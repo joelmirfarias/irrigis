@@ -163,3 +163,14 @@ def test_primeira_lateral_no_inicio_da_derivacao_sai_dela():
     assert r.trechos["L1"].trecho_montante == "D" and r.trechos["L1"].frac_montante == 0.0
     assert r.trechos["L2"].trecho_montante == "D" and r.trechos["L2"].frac_montante == 1.0
     assert r.trechos["L1"].ordem < r.trechos["D"].ordem < r.trechos["S"].ordem
+
+
+def test_lateral_no_meio_da_derivacao_nao_avisa_antes_da_bomba():
+    nos = [No("C", 0, 0, TIPO_CAPTACAO), No("B", 10, 0, TIPO_BOMBA), No("J", 60, 0)]
+    trechos = [Trecho("S", (0, 0), (10, 0), rede="Sucção"),
+               Trecho("A", (10, 0), (20, 0), rede="Principal"),
+               Trecho("D", (20, 0), (100, 0), rede="Derivação"),
+               Trecho("L", (60, 0), (60, 30), rede="Linha lateral")]
+    r = ligar(nos, trechos, 0.1, _ids())
+    assert r.trechos["L"].trecho_montante == "D"
+    assert not any("antes da bomba" in a for a in r.avisos), r.avisos

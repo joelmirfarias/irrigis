@@ -364,8 +364,12 @@ def _conferir_ordem(lista, trechos, ligados, entradas, avisos):
     rede_de = {t.id: t.rede for t in trechos}
     # depois_da_bomba[nó]: a água já passou por uma bomba ao chegar nesse nó
     depois = {e.id: False for e in entradas}
+    passou_t = {}   # a água já passou pela bomba ao entrar no trecho
     for tl in sorted((t for t in ligados.values() if t.no_montante is not None), key=lambda t: t.nivel):
-        passou = depois.get(tl.no_montante, False) or tipo.get(tl.no_montante) in (TIPO_BOMBA, TIPO_ENTRADA)
+        # lateral no meio da derivação: o nó dela não é ponta de trecho; vale o da derivação
+        passou = (depois.get(tl.no_montante, False) or passou_t.get(tl.trecho_montante, False)
+                  or tipo.get(tl.no_montante) in (TIPO_BOMBA, TIPO_ENTRADA))
+        passou_t[tl.id] = passou
         depois.setdefault(tl.no_jusante, passou)
         rede = rede_de.get(tl.id, "")
         if rede == REDE_SUCCAO and passou:

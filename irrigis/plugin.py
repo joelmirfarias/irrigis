@@ -19,6 +19,7 @@ from .limpeza import NoInfo, limpar as limpar_nos
 from .rede import (No, Trecho, ligar, TIPO_ENTRADA, TIPO_CAPTACAO, TIPO_BOMBA, REDE_DERIVACAO,
                    REDE_LATERAL)
 from . import setores as regras_setor
+from . import curvas
 
 MENU = "IrriGIS"
 
@@ -135,6 +136,8 @@ class IrriGIS:
              self.gerar_laterais, proprio("laterais.svg"), True),
             ("Exportar CSV", "Exportar os dados em CSV para a planilha de cálculo", self.exportar_csv,
              proprio("exportar.svg"), True),
+            ("Curvas de nível", "Gerar curvas de nível do MDE dentro dos talhões", self.curvas_nivel,
+             do_qgis("/mIconRaster.svg"), False),
             ("Folha ABNT", "Montar a prancha do desenho em folha no padrão ABNT", self.folha_abnt,
              proprio("folha.svg"), True),
             ("Desenhar trecho", "Ativar a camada Trechos e a ferramenta de desenho",
@@ -282,6 +285,66 @@ class IrriGIS:
         folha, ok = QInputDialog.getItem(win, "Folha ABNT", "Tamanho da folha:", list(PAPERS), 0, False)
         if ok:
             create_layout(self.iface, titulo, autor, folha)
+
+    # ------------------------------------------------------------------ curvas de nível
+    def curvas_nivel(self):
+        win = self.iface.mainWindow()
+        ltal = camadas.achar("talhoes")
+        if ltal is None or not any(not f.geometry().isEmpty() for f in ltal.getFeatures()):
+            QMessageBox.critical(win, "IrriGIS", "Não há talhão desenhado.\n"
+                                 "As curvas de nível são geradas só dentro dos talhões: desenhe pelo menos um talhão.")
+            return
+        if ltal.isEditable() and ltal.isModified():
+            QMessageBox.warning(win, "IrriGIS", "A camada Talhões tem edições não salvas. Salve e tente de novo.")
+            return
+        s = QgsSettings()
+        dlg = QDialog(win)
+        dlg.setWindowTitle("Curvas de nível")
+        form = QFormLayout(dlg)
+        mde = QgsMapLayerComboBox()
+        mde.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        id_mde = s.value("irrigis/mde", "")
+        if id_mde and QgsProject.instance().mapLayer(id_mde):
+            mde.setLayer(QgsProject.instance().mapLayer(id_mde))
+        intervalo = QDoubleSpinBox()
+        intervalo.setDecimals(2)
+        intervalo.setRange(0.1, 100.0)
+        intervalo.setSingleStep(0.5)
+        intervalo.setSuffix(" m")
+        intervalo.setValue(1.0)
+        form.addRow(QLabel("Modelo de elevação (MDE)"), mde)
+        form.addRow(QLabel("Intervalo entre as curvas"), intervalo)
+        form.addRow(QLabel("As curvas são geradas só dentro dos talhões e substituem as anteriores."))
+        b = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        b.accepted.connect(dlg.accept)
+        b.rejected.connect(dlg.reject)
+        form.addRow(b)
+        if dlg.exec_() != QDialog.Accepted:
+            return
+        if mde.currentLayer() is None:
+            QMessageBox.critical(win, "IrriGIS", "Escolha o raster do MDE.")
+            return
+        s.setValue("irrigis/mde", mde.currentLayer().id())
+        gpkg = ltal.source().split("|")[0]
+        r = curvas.gerar(ltal, mde.currentLayer(), intervalo.value(), gpkg)
+        if r["erro"]:
+            QMessageBox.critical(win, "IrriGIS", r["erro"])
+            return
+        curvas.carregar(gpkg)
+        texto = f"{r['n']} curvas de nível geradas nos talhões, a cada {intervalo.value():g} m."
+        if r["cota_min"] is not None:
+            texto += f" Na região dos talhões, cotas de {r['cota_min']:.1f} a {r['cota_max']:.1f} m (desnível de {r['cota_max'] - r['cota_min']:.1f} m)."
+        if r["parcial"]:
+            texto += " Parte dos talhões fica fora do MDE e ficou sem curvas."
+        pixel_m = r["pixel"] * (111320.0 if mde.currentLayer().crs().isGeographic() else 1.0)
+        if intervalo.value() < 1.0 and pixel_m >= 10:
+            texto += (f" Atenção: o MDE tem pixel de {pixel_m:.0f} m; com intervalo menor que 1 m as curvas "
+                      "podem mostrar ruído do MDE, e não o relevo.")
+            self._msg(texto, Qgis.Warning)
+        elif r["n"] == 0:
+            self._msg(texto + " O terreno é plano demais para esse intervalo: tente um intervalo menor.", Qgis.Warning)
+        else:
+            self._msg(texto, Qgis.Success)
 
     # ------------------------------------------------------------------ ligar rede
     def _pedir_opcoes(self):

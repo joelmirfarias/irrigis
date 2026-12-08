@@ -242,3 +242,58 @@ def herdar(trechos, tol):
         avisos.append(f"{fora} trecho(s) de derivação fora do setor: estão fora de todo polígono de setor "
                       "(em vermelho no mapa). Ajuste o polígono do setor ou a derivação.")
     return setor, avisos
+
+
+def caminhos(trechos):
+    """trechos: lista de dicts com id, rede, setor, trecho_montante, no_montante (como no CSV).
+    Para cada setor: o cavalete (nó de onde sai o primeiro trecho do setor) e a lista dos trechos
+    sem setor do cavalete até o início da rede (principal, adutora, sucção), na ordem da água
+    voltando: do cavalete para a captação. Devolve {setor: (cavalete, [ids], aviso ou None)}."""
+    por_id = {t["id"]: t for t in trechos}
+    out = {}
+    for t in trechos:
+        s = t.get("setor")
+        if s is None:
+            continue
+        m = por_id.get(t.get("trecho_montante"))
+        if m is not None and m.get("setor") == s:
+            continue          # não é o primeiro trecho do setor
+        ids, vistos = [], set()
+        while m is not None and m["id"] not in vistos:
+            vistos.add(m["id"])
+            ids.append(m["id"])
+            m = por_id.get(m.get("trecho_montante"))
+        atual = out.get(s)
+        if atual is None:
+            out[s] = (t.get("no_montante"), ids, None)
+        elif atual[0] != t.get("no_montante"):
+            out[s] = (atual[0], atual[1], "O setor recebe água por mais de um cavalete; "
+                      "a planilha usa o primeiro.")
+    return out
+
+
+def setor_dos_nos(nos, trechos):
+    """Setor de cada nó (Joelmir, 08/12/2026).
+
+    nos: dict id -> (tipo, setor do polígono onde o nó está ou None).
+    trechos: lista de (rede, setor, nó de montante, nó de jusante).
+    - O cavalete (válvula de setor) pertence à principal: fica sem setor.
+    - Nó dentro de um polígono de setor herda esse setor.
+    - Nó fora dos polígonos, ligado a uma secundária (ou derivação) com setor, herda o setor dela.
+    Devolve dict id -> setor (ou None)."""
+    da_linha = {}
+    for rede, setor, a, b in trechos:
+        if rede not in (SECUNDARIA, DERIVACAO) or setor is None:
+            continue
+        for n in (a, b):
+            if n:
+                da_linha.setdefault(n, setor)
+    out = {}
+    for nid, (tipo, do_poligono) in nos.items():
+        if tipo == "Válvula de setor":
+            out[nid] = None
+        elif do_poligono is not None:
+            out[nid] = do_poligono
+        else:
+            out[nid] = da_linha.get(nid)
+    return out

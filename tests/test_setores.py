@@ -130,3 +130,30 @@ def test_no_desenhado_no_meio_corta_o_trecho():
     c = cortes_por_nos(trechos, pontos, 0.5)
     assert list(c) == ["a"]                      # lateral não é cortada
     assert [p[-1] for p in c["a"]] == [(1, 0), (2.0, 0), (4, 0)]  # perto da ponta (3,9) não corta
+
+
+def test_caminho_do_cavalete_ate_a_captacao():
+    from irrigis.setores import caminhos
+    T = [  # na ordem do CSV (pontas primeiro)
+        {"id": "L1", "rede": "Linha lateral", "setor": 1, "trecho_montante": "D1", "no_montante": "n3"},
+        {"id": "D1", "rede": "Derivação", "setor": 1, "trecho_montante": "S1", "no_montante": "n2"},
+        {"id": "S1", "rede": "Secundária", "setor": 1, "trecho_montante": "P2", "no_montante": "CAV1"},
+        {"id": "D2", "rede": "Derivação", "setor": 2, "trecho_montante": "P1", "no_montante": "CAV2"},
+        {"id": "P2", "rede": "Principal", "setor": None, "trecho_montante": "P1", "no_montante": "CAV2"},
+        {"id": "P1", "rede": "Principal", "setor": None, "trecho_montante": "A", "no_montante": "K"},
+        {"id": "A", "rede": "Adutora", "setor": None, "trecho_montante": "SU", "no_montante": "B"},
+        {"id": "SU", "rede": "Sucção", "setor": None, "trecho_montante": None, "no_montante": "C"},
+    ]
+    c = caminhos(T)
+    assert c[1] == ("CAV1", ["P2", "P1", "A", "SU"], None)
+    assert c[2] == ("CAV2", ["P1", "A", "SU"], None)
+
+
+def test_setor_dos_nos():
+    from irrigis.setores import setor_dos_nos
+    nos = {"CAV": ("Válvula de setor", 1), "J": ("Junção", 2), "S1": ("Passagem", None),
+           "P": ("Passagem", None)}
+    trechos = [("Principal", None, "X", "CAV"), ("Secundária", 3, "CAV", "S1"),
+               ("Principal", None, "CAV", "P")]
+    r = setor_dos_nos(nos, trechos)
+    assert r == {"CAV": None, "J": 2, "S1": 3, "P": None}

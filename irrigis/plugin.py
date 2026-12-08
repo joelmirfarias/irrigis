@@ -98,6 +98,59 @@ def _plantio(camada, talhao_em, crs, ctx, elipsoide):
 DO_TALHAO = ("cultura", "espac_linhas_m", "espac_plantas_m")
 
 
+def _talhao_setores(lset, talhao_em, crs, ctx):
+    """Talhão de cada setor (o setor é filho de um talhão): o que contém um ponto de dentro dele."""
+    if lset is None or lset.fields().indexOf("talhao") < 0:
+        return {}
+    i = lset.fields().indexOf("talhao")
+    transf = QgsCoordinateTransform(lset.crs(), crs, ctx)
+    out = {}
+    for f in lset.getFeatures():
+        g = QgsGeometry(f.geometry())
+        if g.isEmpty():
+            continue
+        g.transform(transf)
+        out[f.id()] = {i: talhao_em(g.pointOnSurface())}
+    return out
+
+
+def _juntar(a, b):
+    for fid, m in b.items():
+        a.setdefault(fid, {}).update(m)
+    return a
+
+
+def emissor_para_setor(lset, ltal):
+    """Projetos até a 0.8: os dados do emissor e da lateral estavam no talhão. Copia para cada
+    setor que ainda não tem nenhum deles os do talhão onde o setor está. Devolve quantos setores."""
+    if lset is None or ltal is None:
+        return 0
+    pares = [(t, s) for t, s in camadas.EMISSOR_TALHAO_SETOR.items()
+             if ltal.fields().indexOf(t) >= 0 and lset.fields().indexOf(s) >= 0]
+    if not pares:
+        return 0
+    transf = QgsCoordinateTransform(lset.crs(), ltal.crs(), QgsProject.instance().transformContext())
+    talhoes = [(QgsGeometry(f.geometry()), {s: _valor(f[t]) for t, s in pares}) for f in ltal.getFeatures()
+               if not f.geometry().isEmpty()]
+    mud = {}
+    for f in lset.getFeatures():
+        if any(_valor(f[s]) is not None for _t, s in pares) or f.geometry().isEmpty():
+            continue
+        g = QgsGeometry(f.geometry())
+        g.transform(transf)
+        p = g.pointOnSurface()
+        for gt, dados in talhoes:
+            if gt.intersects(p):
+                m = {lset.fields().indexOf(s): v for s, v in dados.items() if v is not None}
+                if m:
+                    mud[f.id()] = m
+                break
+    if mud and lset.dataProvider().changeAttributeValues(mud):
+        lset.reload()
+        return len(mud)
+    return 0
+
+
 def _novo_id():
     return uuid.uuid4().hex[:8]
 
@@ -118,6 +171,11 @@ class IrriGIS:
         def do_qgis(nome):
             return QgsApplication.getThemeIcon(nome)
 
+        # caixa de texto vazia aparece vazia, sem a palavra NULL (Joelmir, 08/12/2026)
+        try:
+            QgsApplication.setNullRepresentation("")
+        except Exception:
+            pass
         self.barra = self.iface.addToolBar("IrriGIS")
         self.barra.setObjectName("IrriGIS")
         for texto, dica, funcao, icone, na_barra in (
@@ -166,10 +224,11 @@ class IrriGIS:
 
     def _vincular(self, *_):
         try:
-            camadas.vincular_talhao(camadas.achar("plantio"), camadas.achar("talhoes"))
+            camadas.vincular_talhao(camadas.achar("plantio"), camadas.achar("talhoes"), camadas.achar("setores"))
             for chave in camadas.ORDEM_CAMADAS:
                 camadas.estilo_em_dia(camadas.achar(chave), chave)
                 camadas.formulario_em_dia(camadas.achar(chave), chave)
+            emissor_para_setor(camadas.achar("setores"), camadas.achar("talhoes"))
         except Exception:
             pass
 
@@ -205,7 +264,7 @@ class IrriGIS:
                                         "Salve as edições (ou descarte) e tente de novo.")
                     return None
                 v.commitChanges()
-        camadas.vincular_talhao(c.get("plantio"), c.get("talhoes"))
+        camadas.vincular_talhao(c.get("plantio"), c.get("talhoes"), c.get("setores"))
         # versões até 0.5.11 marcavam a bomba como "Entrada": vira Bomba
         lnos = c.get("nos")
         i_tipo = lnos.fields().indexOf("tipo") if lnos is not None else -1
@@ -216,6 +275,7 @@ class IrriGIS:
         for chave in camadas.ORDEM_CAMADAS:
             camadas.estilo_em_dia(c.get(chave), chave)
             camadas.formulario_em_dia(c.get(chave), chave)
+        emissor_para_setor(c.get("setores"), c.get("talhoes"))
         return c
 
     # ------------------------------------------------------------------ novo projeto
@@ -707,6 +767,7 @@ class IrriGIS:
         # --- setores e talhões: área de cada um e "em qual polígono está" para nós, trechos e plantio
         setor_em, mud_set = _poligonos(lset, "num_setor", crs, ctx, da.ellipsoid())
         talhao_em, mud_tal = _poligonos(c.get("talhoes"), "id", crs, ctx, da.ellipsoid())
+        _juntar(mud_set, _talhao_setores(lset, talhao_em, crs, ctx))
 
         # --- cota pelo MDE
         amostrar = None
@@ -727,9 +788,28 @@ class IrriGIS:
         cota_no = {}
         novos = []
         atuais = {f.id(): f for f in lnos.getFeatures()}
+        # trechos ligados em cada nó (nó novo vinha sem esse número e não ficava vermelho quando devia)
+        i_con = flds.indexOf("conexoes")
+        # conta as pontas de trecho a até a tolerância do nó (ligado ou não à captação)
+        celula = {}
+        for t in trechos:
+            for p in (t.inicio, t.fim):
+                celula.setdefault((int(p[0] // tol), int(p[1] // tol)), []).append(p)
+        grau = {}
+        for n in r.nos.values():
+            cx, cy = int(n.x // tol), int(n.y // tol)
+            grau[n.id] = sum(1 for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                             for p in celula.get((cx + dx, cy + dy), [])
+                             if (p[0] - n.x) ** 2 + (p[1] - n.y) ** 2 <= tol * tol)
+        setor_tre, avisos_setor = self._setor_trechos(ltre, setor_em, tol_m)
+        avisos.extend(avisos_setor)
+        rede_t = {t.id: t.rede for t in trechos}
+        setor_no = regras_setor.setor_dos_nos(
+            {n.id: (n.tipo, setor_em(QgsGeometry.fromPointXY(QgsPointXY(n.x, n.y)))) for n in r.nos.values()},
+            [(rede_t.get(tid), setor_tre.get(fid), r.trechos[tid].no_montante, r.trechos[tid].no_jusante)
+             for tid, fid in fid_tre.items() if tid in r.trechos])
         sem_cota = 0
         for n in r.nos.values():
-            p_geo = QgsGeometry.fromPointXY(QgsPointXY(n.x, n.y))
             f = atuais.get(fid_no[n.id]) if not n.novo else None
             cota = _valor(f["cota_m"]) if f is not None else None
             origem = _valor(f["cota_origem"]) if f is not None else None
@@ -740,7 +820,7 @@ class IrriGIS:
             if cota is None:
                 sem_cota += 1
             cota_no[n.id] = cota
-            setor = setor_em(p_geo)
+            setor = setor_no.get(n.id)
             if n.novo:
                 nf = QgsFeature(flds)
                 nf.setGeometry(QgsGeometry.fromPointXY(para_nos.transform(QgsPointXY(n.x, n.y))))
@@ -749,6 +829,8 @@ class IrriGIS:
                 nf["cota_m"] = cota
                 nf["cota_origem"] = origem
                 nf["setor"] = setor
+                if i_con >= 0:
+                    nf["conexoes"] = grau.get(n.id, 0)
                 if flds.indexOf("origem") >= 0:
                     nf["origem"] = "Gerado"
                 novos.append(nf)
@@ -758,9 +840,9 @@ class IrriGIS:
                 m[i_cota] = cota
                 m[i_orig] = origem
                 m[i_set] = setor
+                if i_con >= 0:
+                    m[i_con] = grau.get(n.id, 0)
 
-        setor_tre, avisos_setor = self._setor_trechos(ltre, setor_em, tol_m)
-        avisos.extend(avisos_setor)
         tf = ltre.fields()
         col = {k: tf.indexOf(k) for k in ("setor", "comprimento_m", "no_montante", "no_jusante", "trecho_montante",
                                           "nivel", "ordem", "cota_montante_m", "cota_jusante_m")}
@@ -879,24 +961,32 @@ class IrriGIS:
         da.setEllipsoid(elipsoide)
         setor_em, mud_set = _poligonos(c.get("setores"), "num_setor", crs, ctx, elipsoide)
         talhao_em, mud_tal = _poligonos(c.get("talhoes"), "id", crs, ctx, elipsoide)
+        _juntar(mud_set, _talhao_setores(c.get("setores"), talhao_em, crs, ctx))
 
-        para_trechos = QgsCoordinateTransform(lnos.crs(), crs, ctx)
-        i_set = lnos.fields().indexOf("setor")
-        mud_nos = {}
-        for f in lnos.getFeatures():
-            if f.geometry().isEmpty():
-                continue
-            g = QgsGeometry(f.geometry())
-            g.transform(para_trechos)
-            mud_nos[f.id()] = {i_set: setor_em(g)}
         col_set, col_comp = ltre.fields().indexOf("setor"), ltre.fields().indexOf("comprimento_m")
         setor_tre, avisos_setor = self._setor_trechos(ltre, setor_em, tol_m)
         mud_tre = {}
+        ligacoes = []
         for f in ltre.getFeatures():
             g = f.geometry()
             if g.isEmpty():
                 continue
             mud_tre[f.id()] = {col_comp: da.measureLength(g), col_set: setor_tre.get(f.id())}
+            ligacoes.append((_valor(f["rede"]), setor_tre.get(f.id()), _valor(f["no_montante"]),
+                             _valor(f["no_jusante"])))
+        para_trechos = QgsCoordinateTransform(lnos.crs(), crs, ctx)
+        i_set = lnos.fields().indexOf("setor")
+        dados_nos, fid_no = {}, {}
+        for f in lnos.getFeatures():
+            if f.geometry().isEmpty():
+                continue
+            g = QgsGeometry(f.geometry())
+            g.transform(para_trechos)
+            chave = _valor(f["id"]) or f"fid{f.id()}"
+            dados_nos[chave] = (_valor(f["tipo"]), setor_em(g))
+            fid_no[chave] = f.id()
+        setor_no = regras_setor.setor_dos_nos(dados_nos, ligacoes)
+        mud_nos = {fid_no[k]: {i_set: v} for k, v in setor_no.items()}
 
         ok = True
         ok &= lnos.dataProvider().changeAttributeValues(mud_nos) if mud_nos else True
@@ -1137,6 +1227,16 @@ class IrriGIS:
                 cols = cols[:i] + [("cultura", "Cultura (do talhão)"),
                                    ("espac_linhas_m", "Espaçamento entre linhas (m) (do talhão)"),
                                    ("espac_plantas_m", "Espaçamento entre plantas (m) (do talhão)")] + cols[i:]
+            if chave == "setores":
+                # cavalete e trechos do cavalete até a captação: a planilha soma neles a perda do
+                # setor que está operando (topologia, sem cálculo)
+                cam = regras_setor.caminhos(lt)
+                for d in dados:
+                    cav, ids, _av = cam.get(d.get("num_setor"), (None, [], None))
+                    d["cavalete"] = cav
+                    d["caminho"] = " ".join(ids) if ids else None
+                cols = cols + [("cavalete", "Cavalete (nó)"),
+                               ("caminho", "Trechos do cavalete até a captação")]
             dados.sort(key=lambda d: (d.get(ordem) is None, d.get(ordem) if d.get(ordem) is not None else 0))
             arquivos.append((nome, cols, dados))
             extras.append(f"{len(dados)} {camadas.ESQUEMA[chave]['titulo'].lower()}")

@@ -73,6 +73,9 @@ ESQUEMA = {
             ("no_montante", QVariant.String, "Nó de montante", "ro"),
             ("no_jusante", QVariant.String, "Nó de jusante", "ro"),
             ("trecho_montante", QVariant.String, "Trecho de montante", "ro"),
+            # onde o trecho sai do trecho de montante, medido a partir do nó de montante dele
+            # (lateral no meio da derivação inteira; nos outros, o comprimento do de montante)
+            ("dist_montante_m", QVariant.Double, "Distância na linha de montante (m)", "ro"),
             ("nivel", QVariant.Int, "Nível a partir da entrada", "ro"),
             ("ordem", QVariant.Int, "Ordem de cálculo", "ro"),
             ("cota_montante_m", QVariant.Double, "Cota de montante (m)", "ro"),

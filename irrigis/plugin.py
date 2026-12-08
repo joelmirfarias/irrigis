@@ -419,7 +419,9 @@ class IrriGIS:
 
     def _conectar_laterais(self, ltre, tol_m=0.5):
         """Onde uma lateral toca uma derivação (na ponta ou no meio dela), corta a derivação e, se
-        for o caso, a lateral, para nascer um nó ali. Devolve (nº de cortes, ok)."""
+        for o caso, a lateral, para nascer um nó ali. O corte da derivação é provisório: serve às
+        regras de secundária e de aparar, e a limpeza de nós une os pedaços de novo (derivação
+        inteira, Joelmir, 08/12/2026). Devolve (nº de laterais cortadas, ok)."""
         lat, der, feicoes = {}, {}, {}
         for f in ltre.getFeatures():
             rede = _valor(f["rede"])
@@ -460,7 +462,7 @@ class IrriGIS:
         if ok:
             ok = ltre.dataProvider().changeGeometryValues(mudar_geom)
         ltre.reload()
-        return len(novos), ok
+        return sum(len(p) - 1 for p in div_l.values()), ok
 
     def _linhas(self, ltre):
         """Trechos de uma parte só: fid -> (vértices, rede), e as feições."""
@@ -616,7 +618,11 @@ class IrriGIS:
                 {fica: QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in verts]) for fica, verts, _a, _n in r.unir})
             if ok:
                 ok &= ltre.dataProvider().deleteFeatures([t for u in r.unir for t in u[2]])
-            frases.append(f"{len(apagar_nos)} nós de passagem sobrando foram tirados e os trechos unidos.")
+            if apagar_nos:
+                frases.append(f"{len(apagar_nos)} nós de passagem sobrando foram tirados e os trechos unidos.")
+            if r.derivacoes_unidas:
+                frases.append("Derivações mantidas inteiras: as laterais saem do meio delas "
+                              f"({r.derivacoes_unidas} junções).")
         if r.soltos_gerados:
             resp = QMessageBox.question(
                 self.iface.mainWindow(), "IrriGIS",
@@ -822,7 +828,7 @@ class IrriGIS:
 
         tf = ltre.fields()
         col = {k: tf.indexOf(k) for k in ("setor", "comprimento_m", "no_montante", "no_jusante", "trecho_montante",
-                                          "nivel", "ordem", "cota_montante_m", "cota_jusante_m")}
+                                          "nivel", "ordem", "cota_montante_m", "cota_jusante_m", "dist_montante_m")}
         # ponta ligada a um nó a até a tolerância dele: a ponta vai para cima do nó, para o
         # desenho mostrar a ligação que a rede já fez (mexe no máximo a tolerância)
         mover = {}
@@ -841,11 +847,16 @@ class IrriGIS:
             if mudou:
                 geom_tre[tid] = QgsGeometry.fromPolylineXY(linha)
                 mover[fid] = geom_tre[tid]
+        comp = {tid: da.measureLength(g) for tid, g in geom_tre.items()}
         for tid, fid in fid_tre.items():
             g = geom_tre[tid]
             tl = r.trechos.get(tid)
             m = mudancas_tre.setdefault(fid, {})
-            m[col["comprimento_m"]] = da.measureLength(g)
+            m[col["comprimento_m"]] = comp[tid]
+            if col["dist_montante_m"] >= 0:
+                m[col["dist_montante_m"]] = (tl.frac_montante * comp[tl.trecho_montante]
+                                             if tl and tl.frac_montante is not None
+                                             and tl.trecho_montante in comp else None)
             m[col["setor"]] = setor_tre.get(fid)
             m[col["no_montante"]] = tl.no_montante if tl else None
             m[col["no_jusante"]] = tl.no_jusante if tl else None
@@ -880,7 +891,7 @@ class IrriGIS:
         ligados = sum(1 for t in r.trechos.values() if t.no_montante)
         resumo = (f"{ligados} de {len(trechos)} trechos ligados ao início da rede; {len(novos)} nós criados nas pontas.")
         if cortes_lat:
-            resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
+            resumo += f" {cortes_lat} laterais cortadas onde cruzam a derivação."
         if cortes_red:
             resumo += f" {cortes_red} cortes onde um nó ou uma secundária/derivação encosta no meio de um trecho."
         if viraram:
@@ -987,7 +998,7 @@ class IrriGIS:
         resumo = (f"Projeto atualizado: {len(mud_pla)} linhas de plantio, {len(mud_tre)} trechos, "
                   f"{len(mud_nos)} nós, {len(mud_set)} setores e {len(mud_tal)} talhões.")
         if cortes_lat:
-            resumo += f" {cortes_lat} cortes onde laterais encostam em derivações."
+            resumo += f" {cortes_lat} laterais cortadas onde cruzam a derivação."
         if cortes_red:
             resumo += f" {cortes_red} cortes onde um nó ou uma secundária/derivação encosta no meio de um trecho."
         if viraram:
@@ -1166,7 +1177,7 @@ class IrriGIS:
             return out
 
         colunas_t = [(k, a) for k, _t, a, _o in camadas.ESQUEMA["trechos"]["campos"]]
-        ord_t = ["ordem", "id", "rede", "setor", "trecho_montante", "no_montante", "no_jusante", "nivel",
+        ord_t = ["ordem", "id", "rede", "setor", "trecho_montante", "dist_montante_m", "no_montante", "no_jusante", "nivel",
                  "comprimento_m", "cota_montante_m", "cota_jusante_m", "vazao_lh", "ref_tubo", "material", "diametro_mm",
                  "pn", "obs"]
         colunas_t = sorted(colunas_t, key=lambda c: ord_t.index(c[0]) if c[0] in ord_t else len(ord_t))

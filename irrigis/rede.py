@@ -53,6 +53,9 @@ class TrechoLigado:
     nivel: int = None        # número de trechos entre a entrada e este trecho (1 = sai da entrada)
     invertido: bool = False  # desenhado de jusante para montante
     ordem: int = None        # posição na lista de exportação (pontas primeiro, entrada por último)
+    # onde este trecho sai do trecho de montante, em fração do comprimento dele contada a partir
+    # do nó de montante (1 = na ponta de jusante; lateral no meio da derivação: entre 0 e 1)
+    frac_montante: float = None
 
 
 @dataclass
@@ -75,6 +78,21 @@ def _dist_ponto_segmento(p, a, b):
         return _dist(p, a)
     t = max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L2))
     return _dist(p, (ax + t * dx, ay + t * dy))
+
+
+def _posicao(caminho, p):
+    """(distância de p até a linha, distância ao longo da linha do ponto mais próximo, comprimento)."""
+    melhor, s_melhor, acum = None, 0.0, 0.0
+    for i in range(len(caminho) - 1):
+        a, b = caminho[i], caminho[i + 1]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        L = math.hypot(dx, dy)
+        t = 0.0 if L == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (L * L)))
+        d = _dist(p, (a[0] + t * dx, a[1] + t * dy))
+        if melhor is None or d < melhor:
+            melhor, s_melhor = d, acum + t * L
+        acum += L
+    return melhor, s_melhor, acum
 
 
 def ligar(nos, trechos, tolerancia, gerar_id):
@@ -145,13 +163,34 @@ def ligar(nos, trechos, tolerancia, gerar_id):
         avisos.append(f"Lateral {t.id} encosta na linha {ra or rb}, mas laterais só se ligam em derivação: "
                       "ela ficou ligada só pela outra ponta.")
 
+    # derivação inteira (Joelmir, 08/12/2026): a derivação não é cortada nas laterais. Nó onde só
+    # chegam laterais e que fica sobre o meio de uma derivação é a junção da lateral com ela
+    por_id = {t.id: t for t in trechos}
+    anexos = {}       # nó -> (derivação, distância ao longo do desenho, comprimento)
+    anexo_de = {}     # derivação -> [nós]
+    for nid, redes in redes_no.items():
+        if redes != {REDE_LATERAL}:
+            continue
+        n = todos[nid]
+        p = (n.x, n.y)
+        melhor = None
+        for t in trechos:
+            if t.rede != REDE_DERIVACAO or t.id not in pontas:
+                continue
+            d, s_, total = _posicao([t.inicio] + list(t.vertices) + [t.fim], p)
+            if d <= tolerancia and (melhor is None or d < melhor[0]):
+                melhor = (d, t.id, s_, total)
+        if melhor is not None:
+            anexos[nid] = melhor[1:]
+            anexo_de.setdefault(melhor[1], []).append(nid)
+
     # ponta encostada no meio de outro trecho: não dividimos sozinhos, só avisamos
     for t in trechos:
         if t.id not in pontas:
             continue
         caminho = [t.inicio] + list(t.vertices) + [t.fim]
         for n in lista:
-            if n.id in pontas[t.id]:
+            if n.id in pontas[t.id] or anexos.get(n.id, (None,))[0] == t.id:
                 continue
             p = (n.x, n.y)
             if _dist(p, t.inicio) <= tolerancia or _dist(p, t.fim) <= tolerancia:
@@ -209,6 +248,39 @@ def ligar(nos, trechos, tolerancia, gerar_id):
                 if viz not in visitado_no:
                     visitado_no[viz] = tl.nivel
                     fila.append((viz, tid))
+                # laterais que saem do meio desta derivação
+                for a in anexo_de.get(tid, []):
+                    if a in visitado_no:
+                        continue
+                    visitado_no[a] = tl.nivel
+                    fila.append((a, tid))
+
+    # lateral no nó onde a derivação começa (ex.: primeira lateral, logo depois da secundária):
+    # ela sai da derivação, na distância zero, e não da linha que chega ao nó
+    rede_t = {t.id: t.rede for t in trechos}
+    comeca = {}
+    for tl in ligados.values():
+        if rede_t.get(tl.id) == REDE_DERIVACAO and tl.no_montante is not None:
+            comeca.setdefault(tl.no_montante, tl.id)
+    for tl in ligados.values():
+        if (rede_t.get(tl.id) == REDE_LATERAL and tl.no_montante in comeca
+                and rede_t.get(tl.trecho_montante) != REDE_DERIVACAO):
+            tl.trecho_montante = comeca[tl.no_montante]
+            tl.frac_montante = 0.0
+
+    # onde cada trecho sai do trecho de montante (fração a partir do nó de montante dele)
+    for tl in ligados.values():
+        if tl.frac_montante is not None:
+            continue
+        if tl.no_montante is None or tl.trecho_montante is None:
+            continue
+        pai = ligados[tl.trecho_montante]
+        if tl.no_montante in anexos and anexos[tl.no_montante][0] == pai.id:
+            _d, s_, total = anexos[tl.no_montante]
+            f = s_ / total if total > 0 else 1.0
+            tl.frac_montante = 1.0 - f if pai.invertido else f
+        else:
+            tl.frac_montante = 1.0
 
     _conferir_ordem(lista, trechos, ligados, entradas, avisos)
 
@@ -225,7 +297,9 @@ def ligar(nos, trechos, tolerancia, gerar_id):
             continue
         grau = len(adj.get(n.id, []))
         redes = {rede_de[tid] for tid, _v in adj.get(n.id, [])}
-        if REDE_LATERAL in redes and REDE_DERIVACAO in redes:
+        if n.id in anexos:
+            n.tipo = TIPO_JUNCAO   # lateral saindo do meio da derivação
+        elif REDE_LATERAL in redes and REDE_DERIVACAO in redes:
             n.tipo = TIPO_JUNCAO   # lateral saindo da derivação, mesmo a última (só 2 trechos)
         elif grau == 1:
             n.tipo = TIPO_PONTA

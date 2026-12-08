@@ -129,3 +129,37 @@ def test_sem_captacao_comeca_na_bomba():
     r = ligar([No("B", 0, 0, TIPO_BOMBA)], [Trecho("a", (0, 0), (10, 0), rede="Adutora")], 0.1, _ids())
     assert r.trechos["a"].no_montante == "B"
     assert any("orientada a partir da bomba" in a for a in r.avisos)
+
+
+def test_lateral_no_meio_da_derivacao_inteira():
+    # derivação inteira (Joelmir, 08/12/2026): laterais saem do meio dela, sem cortar
+    nos = [No("E", 0, 0, TIPO_CAPTACAO), No("J1", 40, 0), No("J2", 70, 0)]
+    trechos = [Trecho("D", (100, 0), (0, 0), rede="Derivação"),          # desenhada ao contrário
+               Trecho("L1", (40, 0), (40, 30), rede="Linha lateral"),
+               Trecho("L2", (40, -30), (40, 0), rede="Linha lateral"),
+               Trecho("L3", (70, 0), (70, 30), rede="Linha lateral"),
+               Trecho("L4", (100, 0), (100, 30), rede="Linha lateral")]
+    r = ligar(nos, trechos, 0.1, _ids())
+    d = r.trechos["D"]
+    assert d.no_montante == "E" and d.invertido
+    for tid, frac in (("L1", 0.4), ("L2", 0.4), ("L3", 0.7), ("L4", 1.0)):
+        t = r.trechos[tid]
+        assert t.trecho_montante == "D" and t.ordem < d.ordem
+        assert abs(t.frac_montante - frac) < 1e-9
+    assert r.trechos["L1"].no_montante == "J1" and not r.trechos["L1"].invertido
+    assert r.trechos["L2"].no_montante == "J1" and r.trechos["L2"].invertido
+    assert r.nos["J1"].tipo == TIPO_JUNCAO and r.nos["J2"].tipo == TIPO_JUNCAO
+    assert d.frac_montante is None
+    assert not any("meio do trecho" in a for a in r.avisos), r.avisos
+
+
+def test_primeira_lateral_no_inicio_da_derivacao_sai_dela():
+    nos = [No("E", 0, 0, TIPO_CAPTACAO)]
+    trechos = [Trecho("S", (0, 0), (50, 0), rede="Secundária"),
+               Trecho("D", (50, 0), (150, 0), rede="Derivação"),
+               Trecho("L1", (50, 0), (50, 30), rede="Linha lateral"),
+               Trecho("L2", (150, 0), (150, 30), rede="Linha lateral")]
+    r = ligar(nos, trechos, 0.1, _ids())
+    assert r.trechos["L1"].trecho_montante == "D" and r.trechos["L1"].frac_montante == 0.0
+    assert r.trechos["L2"].trecho_montante == "D" and r.trechos["L2"].frac_montante == 1.0
+    assert r.trechos["L1"].ordem < r.trechos["D"].ordem < r.trechos["S"].ordem

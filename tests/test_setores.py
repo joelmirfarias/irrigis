@@ -147,3 +147,13 @@ def test_caminho_do_cavalete_ate_a_captacao():
     c = caminhos(T)
     assert c[1] == ("CAV1", ["P2", "P1", "A", "SU"], None)
     assert c[2] == ("CAV2", ["P1", "A", "SU"], None)
+
+
+def test_setor_dos_nos():
+    from irrigis.setores import setor_dos_nos
+    nos = {"CAV": ("Válvula de setor", 1), "J": ("Junção", 2), "S1": ("Passagem", None),
+           "P": ("Passagem", None)}
+    trechos = [("Principal", None, "X", "CAV"), ("Secundária", 3, "CAV", "S1"),
+               ("Principal", None, "CAV", "P")]
+    r = setor_dos_nos(nos, trechos)
+    assert r == {"CAV": None, "J": 2, "S1": 3, "P": None}

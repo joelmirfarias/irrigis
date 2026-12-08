@@ -37,19 +37,21 @@ Quando Ligar rede liga uma ponta a um nó que está a até a tolerância dela, a
 Ligar rede avisa, sem corrigir sozinho, quando encontra: trecho solto, anel (malha), ponta encostada no meio de outro trecho (divida o trecho nesse ponto), nó sem trecho ou falta do nó Captação.
 A cota digitada à mão nunca é trocada pelo MDE, e o tipo de nó escolhido pelo usuário nunca é trocado.
 
+**Formulários** (desde 0.9.0). Listas começam com uma dica ("Selecione o tipo", "Selecione a rede"...) e lembram a última escolha ao desenhar em sequência; a origem da cota começa em MDE. Caixas vazias aparecem vazias, sem a palavra NULL (o plugin muda essa opção do QGIS). Cotas aparecem com 3 casas.
+
 **Curvas de nível** (menu IrriGIS). Pede o raster do MDE e o intervalo entre as curvas (1 m por padrão) e gera as curvas só dentro dos talhões; sem talhão desenhado, dá erro. As curvas vão para a camada *Curvas de nível* (tabela curvas_nivel do .gpkg), com uma curva mestra mais grossa e com rótulo a cada 5 curvas, e substituem as anteriores a cada vez. As linhas são suavizadas de leve, para tirar o degrau dos pixels. Com MDE de satélite (pixel de 10 a 30 m), intervalo menor que 1 m costuma mostrar ruído, e o plugin avisa.
 
 ## Camadas
 | Camada | Geometria | Atributos (os em *itálico* o plugin preenche) |
 |---|---|---|
-| Nós | ponto | id, tipo (Captação, Bomba, Cabeçal de controle, Válvula de setor, Junção, Passagem, Ponta, Registro, Filtro, Hidrante, Emissor, Outro), nome, diâmetro (mm), vazão (L/h), cota (m), origem da cota, cota do nível da água (m, só na captação), *setor*, observação |
+| Nós | ponto | id, tipo (Captação, Bomba, Cabeçal de controle, Válvula de setor, Junção, Passagem, Ponta, Registro, Filtro, Hidrante, Emissor, Outro), nome, vazão (L/h), cota (m), origem da cota (começa em MDE), cota do nível da água (m; o campo só aparece quando o tipo é Captação), *setor* (o do polígono de setor onde o nó está ou, fora dele, o da secundária ligada; o cavalete fica sem setor, porque pertence à principal), observação |
 | Trechos | linha | id, rede (Sucção, Adutora, Principal, Secundária, Derivação, Linha lateral), código do tubo, material, diâmetro (mm), PN, vazão própria (L/h), *setor*, *comprimento*, *nó de montante*, *nó de jusante*, *trecho de montante*, *nível*, *ordem de cálculo*, *cotas de montante e jusante*, observação |
-| Setores | polígono | número, nome, vazão (m³/h), pressão de serviço (m.c.a.), *área (ha)*, observação |
-| Talhões | polígono | id, nome, cultura, espaçamentos, dados do emissor (tipo, espaçamento, vazão nominal, pressão de serviço, diâmetro interno, k, x), *área (ha)*, observação |
+| Setores | polígono | número, nome, *talhão* (o setor é filho de um talhão: pego pelo ponto de dentro do polígono), dados hidráulicos (tipo de emissor, espaçamento entre emissores, vazão nominal, pressão de serviço, diâmetro interno da lateral, k, x), *área (ha)*, observação |
+| Talhões | polígono | id, nome, cultura, espaçamentos entre linhas e entre plantas, *área (ha)*, observação |
 | Linhas de plantio | linha | id, *talhão* (pego sozinho ao desenhar a linha sobre um talhão), *comprimento*, observação. Cultura e espaçamentos ficam no talhão; o CSV da linha traz os do talhão dela. |
 
 ## Os CSV na planilha
-A lateral leva o talhão onde está (campo *Talhão*, preenchido por Ligar rede e Atualizar projeto pelo ponto do meio da lateral); a planilha busca nele os dados do emissor. O CSV de setores traz o *cavalete* de cada setor e os *trechos do cavalete até a captação* (ids separados por espaço), para a planilha somar a perda da principal, adutora e sucção com a vazão do setor que está operando.
+Talhão guarda informações agronômicas e setor guarda as hidráulicas (desde 0.9.0). A linha de plantio é filha de um talhão, a lateral é filha de um setor e o setor é filho de um talhão; a planilha busca os dados do emissor no setor da lateral. Projetos até a 0.8 tinham o emissor no talhão: ao abrir, o plugin copia esses dados para cada setor que ainda não tem nenhum. O CSV de setores traz o *cavalete* de cada setor e os *trechos do cavalete até a captação* (ids separados por espaço), para a planilha somar a perda da principal, adutora e sucção com a vazão do setor que está operando.
 
 Arquivos: `irrigis_trechos.csv`, `irrigis_nos.csv`, `irrigis_setores.csv`, `irrigis_talhoes.csv` e `irrigis_plantio.csv`.
 Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel pt-BR; no Power Query use ponto e vírgula).
@@ -65,7 +67,7 @@ Formato: UTF-8 com BOM, separador `;` e vírgula decimal (abre direto no Excel p
 - `tests/integracao_qgis.py` roda o plugin inteiro com o QGIS sem tela (Linux: `python3 tests/integracao_qgis.py`): cria o projeto, desenha uma rede de exemplo, liga, exporta e monta a folha.
 
 ## Estado
-Versão 0.8.0. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
+Versão 0.9.0. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada com cliques na interface do QGIS.
 
 ## Dúvidas registradas
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).

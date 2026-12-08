@@ -270,3 +270,30 @@ def caminhos(trechos):
             out[s] = (atual[0], atual[1], "O setor recebe água por mais de um cavalete; "
                       "a planilha usa o primeiro.")
     return out
+
+
+def setor_dos_nos(nos, trechos):
+    """Setor de cada nó (Joelmir, 08/12/2026).
+
+    nos: dict id -> (tipo, setor do polígono onde o nó está ou None).
+    trechos: lista de (rede, setor, nó de montante, nó de jusante).
+    - O cavalete (válvula de setor) pertence à principal: fica sem setor.
+    - Nó dentro de um polígono de setor herda esse setor.
+    - Nó fora dos polígonos, ligado a uma secundária (ou derivação) com setor, herda o setor dela.
+    Devolve dict id -> setor (ou None)."""
+    da_linha = {}
+    for rede, setor, a, b in trechos:
+        if rede not in (SECUNDARIA, DERIVACAO) or setor is None:
+            continue
+        for n in (a, b):
+            if n:
+                da_linha.setdefault(n, setor)
+    out = {}
+    for nid, (tipo, do_poligono) in nos.items():
+        if tipo == "Válvula de setor":
+            out[nid] = None
+        elif do_poligono is not None:
+            out[nid] = do_poligono
+        else:
+            out[nid] = da_linha.get(nid)
+    return out

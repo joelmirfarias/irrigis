@@ -33,11 +33,33 @@ add(c["trechos"], QgsGeometry.fromPolylineXY([P(0, 0), P(50, 0)]), id="T1", rede
 add(c["trechos"], QgsGeometry.fromPolylineXY([P(130, 0), P(90, 0), P(50.2, 0)]), id="T2", rede="Adutora", material="PVC", diametro_mm=75.0)
 add(c["trechos"], QgsGeometry.fromPolylineXY([P(50, 0), P(50, 30)]), rede="Derivação")
 add(c["trechos"], QgsGeometry.fromPolylineXY([P(130, 0), P(130, 30)]), rede="Derivação")
-add(c["setores"], QgsGeometry.fromMultiPolygonXY([[[P(40, 10), P(60, 10), P(60, 40), P(40, 40), P(40, 10)]]]), num_setor=1, vazao_m3h=12.06, pressao_mca=30.0)
-add(c["setores"], QgsGeometry.fromMultiPolygonXY([[[P(120, 10), P(140, 10), P(140, 40), P(120, 40), P(120, 10)]]]), num_setor=2, vazao_m3h=20.10)
+add(c["setores"], QgsGeometry.fromMultiPolygonXY([[[P(40, 10), P(60, 10), P(60, 40), P(40, 40), P(40, 10)]]]), num_setor=1)
+add(c["setores"], QgsGeometry.fromMultiPolygonXY([[[P(120, 10), P(140, 10), P(140, 40), P(120, 40), P(120, 10)]]]), num_setor=2)
 
 add(c["talhoes"], QgsGeometry.fromMultiPolygonXY([[[P(30, 5), P(150, 5), P(150, 50), P(30, 50), P(30, 5)]]]), id="TL1", cultura="Café", espac_linhas_m=3.5)
 add(c["plantio"], QgsGeometry.fromPolylineXY([P(35, 20), P(145, 20)]), id="L1")
+# projeto da 0.8: emissor no talhão. Ao abrir, os dados vão para o setor que está dentro dele
+from qgis.PyQt.QtCore import QVariant
+lt = c["talhoes"]
+lt.dataProvider().addAttributes([QgsField("espac_emissores_m", QVariant.Double), QgsField("pressao_servico_mca", QVariant.Double)])
+lt.updateFields()
+f = next(lt.getFeatures()); lt.dataProvider().changeAttributeValues({f.id(): {lt.fields().indexOf("espac_emissores_m"): 0.5, lt.fields().indexOf("pressao_servico_mca"): 10.0}})
+print("setores com emissor copiado do talhão:", plugin.emissor_para_setor(c["setores"], lt))
+st = {f["num_setor"]: (f["espac_emissores_m"], f["pressao_mca"]) for f in c["setores"].getFeatures()}
+assert st == {1: (0.5, 10.0), 2: (0.5, 10.0)}, st
+assert plugin.emissor_para_setor(c["setores"], lt) == 0   # setor já preenchido não é tocado
+# formulários: cota começa no MDE; listas com dica; nível da água só na captação; sem Diâmetro no nó
+from qgis.core import QgsVectorLayerUtils
+ln = c["nos"]
+nn = QgsVectorLayerUtils.createFeature(ln, QgsGeometry.fromPointXY(P(1, 1)), {}, ln.createExpressionContext())
+assert nn["cota_origem"] == "MDE", nn["cota_origem"]
+assert ln.fields().indexOf("diametro_mm") < 0
+mapa = ln.editorWidgetSetup(ln.fields().indexOf("tipo")).config()["map"]
+assert list(mapa[0].keys()) == ["Selecione o tipo"], mapa[0]
+assert ln.editFormConfig().reuseLastValue(ln.fields().indexOf("tipo"))
+caixas = [e for e in ln.editFormConfig().invisibleRootContainer().children() if e.name() == "Captação"]
+assert caixas and "Captação" in caixas[0].visibilityExpression().data().expression()
+assert ln.editorWidgetSetup(ln.fields().indexOf("cota_m")).config()["Precision"] == 3
 
 class Bar:
     def pushMessage(self, *a, **k): print("MSG:", a[1])
@@ -81,7 +103,6 @@ assert c["trechos"].featureCount() == n1
 linha = open(f"{out}/irrigis_plantio.csv", encoding="utf-8-sig").read().splitlines()[1]
 assert linha.startswith("L1;TL1;Café;3,5;"), linha
 # talhão automático: linha desenhada sobre um talhão pega o id dele pelo valor padrão
-from qgis.core import QgsVectorLayerUtils
 lp = c["plantio"]
 nf = QgsVectorLayerUtils.createFeature(lp, QgsGeometry.fromPolylineXY([P(40, 40), P(140, 40)]), {}, lp.createExpressionContext())
 print("talhão automático:", nf["talhao"])
@@ -116,17 +137,20 @@ assert abs(pa.geometry().length() - 120) < 1e-6
 sem_numero = [f["id"] for f in c["nos"].getFeatures() if f["conexoes"] is None or str(f["conexoes"]) == "NULL"]
 print("nós sem nº de trechos ligados:", sem_numero)
 assert not sem_numero
-# lateral pega o talhão; setores trazem cavalete e caminho até a captação
+# setor pega o talhão; cavalete fica sem setor; setores trazem cavalete e caminho até a captação
 pl.ligar_rede(); pl.exportar_csv()
-lats = [f for f in c["trechos"].getFeatures() if f["rede"] == "Linha lateral"]
-print("talhão das laterais:", [f["talhao"] for f in lats])
-assert sorted(str(f["talhao"]) for f in lats) == ["NULL", "TL1", "TL1", "TL1"]  # L9 fica fora dos talhões
-assert all(str(f["talhao"]) in ("NULL", "None") for f in c["trechos"].getFeatures() if f["rede"] != "Linha lateral")
+print("talhão dos setores:", {f["num_setor"]: f["talhao"] for f in c["setores"].getFeatures()})
+assert {f["num_setor"]: f["talhao"] for f in c["setores"].getFeatures()} == {1: "TL1", 2: "TL1"}
+assert c["trechos"].fields().indexOf("talhao") < 0
+nos_set = {f["id"]: f["setor"] for f in c["nos"].getFeatures()}
+print("setor dos nós:", nos_set)
+assert str(nos_set["D1"]) in ("NULL", "None")   # cavalete pertence à principal
+assert 1 in nos_set.values() and 2 in nos_set.values()
 sc = open(f"{out}/irrigis_setores.csv", encoding="utf-8-sig").read().splitlines()
 print("\n".join(sc))
 assert sc[0].endswith("Cavalete (nó);Trechos do cavalete até a captação")
 tr = open(f"{out}/irrigis_trechos.csv", encoding="utf-8-sig").read().splitlines()
-assert tr[0].split(";")[4] == "Talhão (só lateral)", tr[0]
+assert tr[0].split(";")[4] == "Trecho de montante", tr[0]
 # curvas de nível: MDE cai 1 m a cada 50 m em x; TL1 vai de x=30 a 150
 from irrigis import curvas
 r = curvas.gerar(c["talhoes"], mde, 0.5, gp)

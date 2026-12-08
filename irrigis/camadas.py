@@ -2,7 +2,9 @@
 """Camadas do IrriGIS: estrutura do GeoPackage, formulários, aliases e estilo."""
 import os
 
-from qgis.core import (QgsCategorizedSymbolRenderer, QgsDefaultValue, QgsEditorWidgetSetup,
+from qgis.core import (Qgis, QgsAttributeEditorContainer, QgsAttributeEditorField, QgsCategorizedSymbolRenderer,
+                       QgsDefaultValue, QgsEditFormConfig, QgsEditorWidgetSetup, QgsExpression,
+                       QgsOptionalExpression, QgsValueMapFieldFormatter,
                        QgsField, QgsFieldConstraints, QgsFields, QgsLineSymbol, QgsMarkerSymbol,
                        QgsFillSymbol, QgsProject, QgsRendererCategory, QgsSingleSymbolRenderer, QgsVectorFileWriter,
                        QgsVectorLayer, QgsWkbTypes)
@@ -45,11 +47,11 @@ ESQUEMA = {
             ("id", QVariant.String, "Identificador", "id"),
             ("tipo", QVariant.String, "Tipo", TIPOS_NO),
             ("nome", QVariant.String, "Nome", None),
-            ("diametro_mm", QVariant.Double, "Diâmetro (mm)", None),
             ("vazao_lh", QVariant.Double, "Vazão (L/h)", None),
-            ("cota_m", QVariant.Double, "Cota (m)", None),
+            ("cota_m", QVariant.Double, "Cota (m)", "cota"),
             ("cota_origem", QVariant.String, "Origem da cota", ORIGEM_COTA),
-            ("nivel_agua_m", QVariant.Double, "Cota do nível da água (m) - só captação, se diferente da cota", None),
+            # só aparece no formulário quando o tipo é Captação
+            ("nivel_agua_m", QVariant.Double, "Cota do nível da água (m)", "cota"),
             ("setor", QVariant.Int, "Setor", "ro"),
             ("origem", QVariant.String, "Origem", ORIGEM_NO),
             ("conexoes", QVariant.Int, "Trechos ligados", "ro"),
@@ -67,7 +69,6 @@ ESQUEMA = {
             ("pn", QVariant.String, "Classe de pressão (PN)", None),
             ("vazao_lh", QVariant.Double, "Vazão própria do trecho (L/h)", None),
             ("setor", QVariant.Int, "Setor", "ro"),
-            ("talhao", QVariant.String, "Talhão (só lateral)", "ro"),
             ("comprimento_m", QVariant.Double, "Comprimento (m)", "len"),
             ("no_montante", QVariant.String, "Nó de montante", "ro"),
             ("no_jusante", QVariant.String, "Nó de jusante", "ro"),
@@ -84,8 +85,15 @@ ESQUEMA = {
         "campos": [
             ("num_setor", QVariant.Int, "Número do setor", "num"),
             ("nome", QVariant.String, "Nome", None),
-            ("vazao_m3h", QVariant.Double, "Vazão do setor (m³/h)", None),
+            # o setor é filho de um talhão; guarda as informações hidráulicas (emissor e lateral)
+            ("talhao", QVariant.String, "Talhão", "ro"),
+            ("tipo_emissor", QVariant.String, "Tipo de emissor", EMISSORES),
+            ("espac_emissores_m", QVariant.Double, "Espaçamento entre emissores (m)", None),
+            ("vazao_nominal_lh", QVariant.Double, "Vazão nominal do emissor (L/h)", None),
             ("pressao_mca", QVariant.Double, "Pressão de serviço (m.c.a.)", None),
+            ("diametro_interno_mm", QVariant.Double, "Diâmetro interno da lateral (mm)", None),
+            ("coef_k", QVariant.Double, "Coeficiente k do emissor", None),
+            ("expoente_x", QVariant.Double, "Expoente x do emissor", None),
             ("area_ha", QVariant.Double, "Área (ha)", "area"),
             ("obs", QVariant.String, "Observação", None),
         ],
@@ -98,13 +106,6 @@ ESQUEMA = {
             ("cultura", QVariant.String, "Cultura", None),
             ("espac_linhas_m", QVariant.Double, "Espaçamento entre linhas (m)", None),
             ("espac_plantas_m", QVariant.Double, "Espaçamento entre plantas (m)", None),
-            ("tipo_emissor", QVariant.String, "Tipo de emissor", EMISSORES),
-            ("espac_emissores_m", QVariant.Double, "Espaçamento entre emissores (m)", None),
-            ("vazao_nominal_lh", QVariant.Double, "Vazão nominal do emissor (L/h)", None),
-            ("pressao_servico_mca", QVariant.Double, "Pressão de serviço (m.c.a.)", None),
-            ("diametro_interno_mm", QVariant.Double, "Diâmetro interno da lateral (mm)", None),
-            ("coef_k", QVariant.Double, "Coeficiente k do emissor", None),
-            ("expoente_x", QVariant.Double, "Expoente x do emissor", None),
             ("area_ha", QVariant.Double, "Área (ha)", "area"),
             ("obs", QVariant.String, "Observação", None),
         ],
@@ -119,6 +120,19 @@ ESQUEMA = {
         ],
     },
 }
+
+# dados do emissor e da lateral: até a 0.8 ficavam no talhão; agora no setor (Joelmir, 08/12/2026:
+# talhão registra informações agronômicas, setor registra informações hidráulicas)
+EMISSOR_TALHAO_SETOR = {"tipo_emissor": "tipo_emissor", "espac_emissores_m": "espac_emissores_m",
+                        "vazao_nominal_lh": "vazao_nominal_lh", "pressao_servico_mca": "pressao_mca",
+                        "diametro_interno_mm": "diametro_interno_mm", "coef_k": "coef_k",
+                        "expoente_x": "expoente_x"}
+
+# dica mostrada na lista enquanto nada foi escolhido (valor gravado: vazio)
+DICAS = {"tipo": "Selecione o tipo", "rede": "Selecione a rede", "material": "Selecione o material",
+         "tipo_emissor": "Selecione o emissor"}
+# listas que já começam com um valor (não levam dica nem repetem a última escolha)
+COM_PADRAO = {"cota_origem": "'MDE'", "origem": "'Desenhado'"}
 
 # ordem no painel: de cima para baixo
 ORDEM_CAMADAS = ["nos", "trechos", "plantio", "setores", "talhoes"]
@@ -151,13 +165,27 @@ def criar_geopackage(caminho, crs):
     return None
 
 
-def _lista(valores):
-    return QgsEditorWidgetSetup("ValueMap", {"map": [{ROTULOS.get(v, v): v} for v in valores]})
+def _lista(valores, dica=None):
+    mapa = [{ROTULOS.get(v, v): v} for v in valores]
+    if dica:
+        mapa.insert(0, {dica: QgsValueMapFieldFormatter.NULL_VALUE})
+    return QgsEditorWidgetSetup("ValueMap", {"map": mapa})
+
+
+def _so_leitura(camada, i):
+    cfg = camada.editFormConfig()
+    cfg.setReadOnly(i, True)
+    camada.setEditFormConfig(cfg)
 
 
 def configurar_camada(camada, chave):
     """Aliases, formulário, valores padrão e estilo."""
     camada.setCustomProperty(PAPEL, chave)
+    _formulario(camada, chave)
+    _estilo(camada, chave)
+
+
+def _formulario(camada, chave):
     garantir_campos(camada, chave)
     # campos de versões antigas que saíram do esquema (ex.: espaçamentos na linha de plantio,
     # que agora ficam só no talhão) somem do formulário; os dados continuam no .gpkg
@@ -171,12 +199,21 @@ def configurar_camada(camada, chave):
             continue
         camada.setFieldAlias(i, alias)
         if isinstance(op, list):
-            camada.setEditorWidgetSetup(i, _lista(op))
+            camada.setEditorWidgetSetup(i, _lista(op, None if nome in COM_PADRAO else DICAS.get(nome)))
+            if nome in COM_PADRAO:
+                camada.setDefaultValueDefinition(i, QgsDefaultValue(COM_PADRAO[nome]))
+            else:  # formulários em sequência lembram a última escolha
+                cfg = camada.editFormConfig()
+                cfg.setReuseLastValue(i, True)
+                camada.setEditFormConfig(cfg)
+        elif op == "cota":
+            # mostra 3 casas; grava o valor como veio (sem arredondar)
+            camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Range", {
+                "Style": "SpinBox", "Precision": 3, "Min": -1e6, "Max": 1e6, "Step": 0.001,
+                "AllowNull": True}))
         elif op == "ro":
             camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("TextEdit", {}))
-            cfg = camada.editFormConfig()
-            cfg.setReadOnly(i, True)
-            camada.setEditFormConfig(cfg)
+            _so_leitura(camada, i)
         elif op in ("len", "area"):
             # atualiza sozinho ao desenhar ou editar a geometria (sem arredondar)
             expr = "$length" if op == "len" else "$area / 10000"
@@ -185,32 +222,47 @@ def configurar_camada(camada, chave):
             camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Range", {
                 "Style": "SpinBox", "Precision": 3 if op == "len" else 4, "Min": 0.0, "Max": 1e12,
                 "Step": 0.001, "AllowNull": True}))
-            cfg = camada.editFormConfig()
-            cfg.setReadOnly(i, True)
-            camada.setEditFormConfig(cfg)
+            _so_leitura(camada, i)
         elif op == "id":
             camada.setDefaultValueDefinition(i, QgsDefaultValue("substr(uuid(), 2, 8)"))
-            cfg = camada.editFormConfig()
-            cfg.setReadOnly(i, True)
-            camada.setEditFormConfig(cfg)
+            _so_leitura(camada, i)
         elif op == "num":
             camada.setDefaultValueDefinition(i, QgsDefaultValue('coalesce(maximum("num_setor"), 0) + 1'))
             camada.setConstraintExpression(i, '"num_setor" >= 1', "O número do setor começa em 1.")
             camada.setFieldConstraint(i, QgsFieldConstraints.ConstraintNotNull)
             camada.setFieldConstraint(i, QgsFieldConstraints.ConstraintUnique)
     if chave == "nos":
-        i = camada.fields().indexOf("cota_origem")
-        camada.setDefaultValueDefinition(i, QgsDefaultValue("'Digitada'"))
-        i = camada.fields().indexOf("origem")
-        if i >= 0:  # o que o usuário desenha é "Desenhado"; o plugin grava "Gerado" nos nós que cria
-            camada.setDefaultValueDefinition(i, QgsDefaultValue("'Desenhado'"))
+        _layout_nos(camada)
     if chave == "trechos":
-        # repete a última rede, material e diâmetro escolhidos: menos cliques ao desenhar
+        # repete também o diâmetro, a PN e o código do tubo: menos cliques ao desenhar
         cfg = camada.editFormConfig()
-        for nome in ("rede", "material", "diametro_mm", "pn", "ref_tubo"):
+        for nome in ("diametro_mm", "pn", "ref_tubo"):
             cfg.setReuseLastValue(camada.fields().indexOf(nome), True)
         camada.setEditFormConfig(cfg)
-    _estilo(camada, chave)
+
+
+def _layout_nos(camada):
+    """Formulário do nó montado campo a campo: a cota do nível da água só aparece na captação."""
+    cfg = camada.editFormConfig()
+    cfg.setLayout(QgsEditFormConfig.TabLayout)
+    raiz = cfg.invisibleRootContainer()
+    raiz.clear()
+    for nome, _t, _a, _op in ESQUEMA["nos"]["campos"]:
+        i = camada.fields().indexOf(nome)
+        if i < 0:
+            continue
+        if nome == "nivel_agua_m":
+            caixa = QgsAttributeEditorContainer("Captação", raiz)
+            try:
+                caixa.setType(Qgis.AttributeEditorContainerType.GroupBox)
+            except AttributeError:  # QGIS antes da 3.32
+                caixa.setIsGroupBox(True)
+            caixa.setVisibilityExpression(QgsOptionalExpression(QgsExpression("\"tipo\" = 'Captação'")))
+            caixa.addChildElement(QgsAttributeEditorField(nome, i, caixa))
+            raiz.addChildElement(caixa)
+        else:
+            raiz.addChildElement(QgsAttributeEditorField(nome, i, raiz))
+    camada.setEditFormConfig(cfg)
 
 
 def garantir_campos(camada, chave):
@@ -258,20 +310,7 @@ def formulario_em_dia(camada, chave):
     3 casas (área com 4), sem mexer no resto."""
     if camada is None or chave not in ESQUEMA:
         return
-    garantir_campos(camada, chave)
-    for nome, _t, alias, _op in ESQUEMA[chave]["campos"]:
-        i = camada.fields().indexOf(nome)
-        if i >= 0 and not camada.attributeAlias(i):
-            camada.setFieldAlias(i, alias)
-    i = camada.fields().indexOf("fid")
-    if i >= 0 and camada.editorWidgetSetup(i).type() != "Hidden":
-        camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Hidden", {}))
-    for nome, _t, _a, op in ESQUEMA[chave]["campos"]:
-        i = camada.fields().indexOf(nome)
-        if i >= 0 and op in ("len", "area") and camada.editorWidgetSetup(i).type() != "Range":
-            camada.setEditorWidgetSetup(i, QgsEditorWidgetSetup("Range", {
-                "Style": "SpinBox", "Precision": 3 if op == "len" else 4, "Min": 0.0, "Max": 1e12,
-                "Step": 0.001, "AllowNull": True}))
+    _formulario(camada, chave)
 
 
 def estilo_em_dia(camada, chave):
@@ -289,9 +328,10 @@ def estilo_em_dia(camada, chave):
     rotulo_velho = any(ROTULOS.get(k, k) not in rotulos for k in esperado if k in tem)
     if not faltam and not rotulo_velho:
         return False
-    i = camada.fields().indexOf("tipo" if chave == "nos" else "rede")
+    nome = "tipo" if chave == "nos" else "rede"
+    i = camada.fields().indexOf(nome)
     if i >= 0:
-        camada.setEditorWidgetSetup(i, _lista(TIPOS_NO if chave == "nos" else REDES))
+        camada.setEditorWidgetSetup(i, _lista(TIPOS_NO if chave == "nos" else REDES, DICAS.get(nome)))
     _estilo(camada, chave)
     camada.triggerRepaint()
     return True
@@ -334,7 +374,7 @@ def carregar(caminho):
         proj.addMapLayer(c, False)
         grupo.addLayer(c)
         camadas[chave] = c
-    vincular_talhao(camadas.get("plantio"), camadas.get("talhoes"))
+    vincular_talhao(camadas.get("plantio"), camadas.get("talhoes"), camadas.get("setores"))
     return camadas, None
 
 
@@ -346,13 +386,24 @@ def expressao_talhao(id_camada_talhoes):
             "length(geometry(@parent)) / 2))))" % id_camada_talhoes)
 
 
-def vincular_talhao(plantio, talhoes):
-    """Faz a linha de plantio pegar sozinha o talhão onde é desenhada."""
-    if plantio is None or talhoes is None:
+def expressao_talhao_setor(id_camada_talhoes):
+    """Talhão do setor: o que contém um ponto de dentro do polígono do setor."""
+    return ("array_first(aggregate(layer:='%s', aggregate:='array_agg', expression:=\"id\", "
+            "filter:=intersects($geometry, point_on_surface(geometry(@parent)))))" % id_camada_talhoes)
+
+
+def vincular_talhao(plantio, talhoes, setores=None):
+    """Faz a linha de plantio e o setor pegarem sozinhos o talhão onde são desenhados."""
+    if talhoes is None:
         return
-    i = plantio.fields().indexOf("talhao")
-    if i >= 0:
-        plantio.setDefaultValueDefinition(i, QgsDefaultValue(expressao_talhao(talhoes.id()), True))
+    if plantio is not None:
+        i = plantio.fields().indexOf("talhao")
+        if i >= 0:
+            plantio.setDefaultValueDefinition(i, QgsDefaultValue(expressao_talhao(talhoes.id()), True))
+    if setores is not None:
+        i = setores.fields().indexOf("talhao")
+        if i >= 0:
+            setores.setDefaultValueDefinition(i, QgsDefaultValue(expressao_talhao_setor(talhoes.id()), True))
 
 
 def achar(chave):

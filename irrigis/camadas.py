@@ -6,9 +6,10 @@ from qgis.core import (Qgis, QgsAttributeEditorContainer, QgsAttributeEditorFiel
                        QgsDefaultValue, QgsEditFormConfig, QgsEditorWidgetSetup, QgsExpression,
                        QgsOptionalExpression, QgsValueMapFieldFormatter,
                        QgsField, QgsFieldConstraints, QgsFields, QgsLineSymbol, QgsMarkerSymbol,
-                       QgsFillSymbol, QgsProject, QgsRendererCategory, QgsSingleSymbolRenderer, QgsVectorFileWriter,
-                       QgsVectorLayer, QgsWkbTypes)
+                       QgsFillSymbol, QgsPalLayerSettings, QgsProject, QgsRendererCategory, QgsSingleSymbolRenderer,
+                       QgsTextFormat, QgsVectorFileWriter, QgsVectorLayer, QgsVectorLayerSimpleLabeling, QgsWkbTypes)
 from qgis.PyQt.QtCore import QVariant
+from qgis.PyQt.QtGui import QColor, QFont
 
 PAPEL = "irrigis/papel"
 
@@ -22,7 +23,8 @@ ORIGEM_COTA = ["Digitada", "MDE"]
 ORIGEM_NO = ["Desenhado", "Gerado"]
 SEM_CONEXAO = "Sem conexão"
 FORA_DO_SETOR = "Fora do setor"
-# derivação sem setor (fora de todo polígono de setor) aparece em vermelho
+# derivação sem setor (fora de todo polígono de setor) aparece em vermelho TRACEJADO
+# (vermelho contínuo é a adutora)
 EXPR_TRECHOS = ("CASE WHEN \"rede\" = 'Derivação' AND \"setor\" IS NULL THEN '%s' ELSE \"rede\" END"
                 % FORA_DO_SETOR)
 # nome mostrado no formulário e na legenda, quando difere do valor gravado
@@ -39,6 +41,11 @@ CORES_NO = {"Captação": ("#0277bd", "4.4", "hexagon"), "Bomba": ("#d32f2f", "4
 CORES_REDE = {"Sucção": ("#4e342e", "1.4"), "Adutora": ("#c62828", "1.4"), "Principal": ("#1565c0", "1.0"),
               "Secundária": ("#6a1b9a", "0.9"), "Derivação": ("#00897b", "0.8"),
               "Linha lateral": ("#81c784", "0.4")}
+ESTILO_FORA_DO_SETOR = {"line_color": "#d50000", "line_width": "1.0", "line_style": "dash"}
+# rótulo dos polígonos de setor (definido pelo Joelmir em 09/12/2026): número do setor,
+# Open Sans negrito 30 pt, laranja #ff8f00 com 37,6 % de opacidade, sem contorno
+ROTULO_SETOR = {"campo": "num_setor", "fonte": "Open Sans", "estilo": "Bold", "tamanho": 30,
+                "cor": "#ff8f00", "opacidade": 0.376}
 
 # (nome técnico, tipo, alias, opções)  opções: lista = lista de valores; "ro" = somente leitura; "oculto"
 ESQUEMA = {
@@ -322,7 +329,7 @@ def _estilo(camada, chave):
         cats.append(QgsRendererCategory(None, QgsLineSymbol.createSimple(
             {"line_color": "#757575", "line_width": "0.6", "line_style": "dash"}), "Sem rede"))
         cats.insert(0, QgsRendererCategory(FORA_DO_SETOR, QgsLineSymbol.createSimple(
-            {"line_color": "#d50000", "line_width": "1.0"}), "Derivação fora do setor"))
+            dict(ESTILO_FORA_DO_SETOR)), "Derivação fora do setor"))
         camada.setRenderer(QgsCategorizedSymbolRenderer(EXPR_TRECHOS, cats))
     elif chave == "plantio":
         camada.setRenderer(QgsSingleSymbolRenderer(QgsLineSymbol.createSimple(
@@ -333,6 +340,36 @@ def _estilo(camada, chave):
     else:
         camada.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
             {"color": "255,193,7,40", "outline_color": "#ff8f00", "outline_width": "0.6"})))
+        if chave == "setores":
+            _rotulo_setor(camada)
+
+
+def _rotulo_setor(camada):
+    r = ROTULO_SETOR
+    fonte = QFont(r["fonte"])
+    fonte.setBold(True)
+    fmt = QgsTextFormat()
+    fmt.setFont(fonte)
+    fmt.setNamedStyle(r["estilo"])
+    fmt.setSize(r["tamanho"])
+    fmt.setColor(QColor(r["cor"]))
+    fmt.setOpacity(r["opacidade"])
+    rot = QgsPalLayerSettings()
+    rot.fieldName = r["campo"]
+    rot.isExpression = False
+    rot.priority = 5
+    rot.placement = getattr(Qgis.LabelPlacement, "AroundPoint", 0) if hasattr(Qgis, "LabelPlacement") \
+        else QgsPalLayerSettings.AroundPoint
+    rot.setFormat(fmt)
+    camada.setLabeling(QgsVectorLayerSimpleLabeling(rot))
+    camada.setLabelsEnabled(True)
+
+
+def _fora_do_setor_tracejado(r):
+    for c in r.categories():
+        if c.value() == FORA_DO_SETOR and c.symbol() is not None and c.symbol().symbolLayerCount():
+            return c.symbol().symbolLayer(0).properties().get("line_style") == "dash"
+    return False
 
 
 def formulario_em_dia(camada, chave):
@@ -346,14 +383,23 @@ def formulario_em_dia(camada, chave):
 def estilo_em_dia(camada, chave):
     """Projeto aberto com estilo de versão antiga (ex.: sem a categoria Secundária, que caía em
     "Sem rede", cinza tracejado): refaz o estilo. Estilo já completo não é mexido."""
-    if camada is None or chave not in ("nos", "trechos"):
+    if camada is None:
+        return False
+    if chave == "setores":  # projeto antigo, sem rótulo: põe o do número do setor (rótulo já feito não é mexido)
+        if camada.labeling() is None or not camada.labelsEnabled():
+            _rotulo_setor(camada)
+            camada.triggerRepaint()
+            return True
+        return False
+    if chave not in ("nos", "trechos"):
         return False
     esperado = set(CORES_NO if chave == "nos" else CORES_REDE)
     r = camada.renderer()
     tem = {c.value() for c in r.categories()} if hasattr(r, "categories") else set()
     rotulos = {c.label() for c in r.categories()} if hasattr(r, "categories") else set()
     faltam = esperado - tem
-    if chave == "trechos" and getattr(r, "classAttribute", lambda: "")() != EXPR_TRECHOS:
+    if chave == "trechos" and (getattr(r, "classAttribute", lambda: "")() != EXPR_TRECHOS
+                               or not _fora_do_setor_tracejado(r)):
         faltam = faltam | {FORA_DO_SETOR}
     rotulo_velho = any(ROTULOS.get(k, k) not in rotulos for k in esperado if k in tem)
     if not faltam and not rotulo_velho:

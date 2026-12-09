@@ -67,6 +67,26 @@ assert "Gotejador" in cx["Gotejador"].visibilityExpression().data().expression()
 auto = cx["Autocompensante"]
 assert [f.name() for f in auto.children()] == ["pressao_min_mca", "pressao_max_mca"]
 assert "'Sim'" in auto.visibilityExpression().data().expression()
+# rótulo do setor (número, laranja translúcido) e derivação fora do setor em vermelho tracejado
+assert ls_.labelsEnabled() and ls_.labeling().settings().fieldName == "num_setor"
+assert ls_.labeling().settings().format().color().name() == "#ff8f00"
+fora = [k for k in c["trechos"].renderer().categories() if k.value() == camadas.FORA_DO_SETOR][0]
+assert fora.symbol().symbolLayer(0).properties()["line_style"] == "dash"
+adu = [k for k in c["trechos"].renderer().categories() if k.value() == "Adutora"][0]
+assert adu.symbol().symbolLayer(0).properties()["line_style"] == "solid"
+# projeto antigo: derivação fora do setor em vermelho contínuo e setor sem rótulo -> atualiza
+from qgis.core import QgsLineSymbol
+r_velho = c["trechos"].renderer().clone()
+for i_, k in enumerate(r_velho.categories()):
+    if k.value() == camadas.FORA_DO_SETOR:
+        r_velho.updateCategorySymbol(i_, QgsLineSymbol.createSimple({"line_color": "#d50000", "line_width": "1.0"}))
+c["trechos"].setRenderer(r_velho)
+ls_.setLabelsEnabled(False)
+assert camadas.estilo_em_dia(c["trechos"], "trechos") and camadas.estilo_em_dia(ls_, "setores")
+assert ls_.labelsEnabled()
+fora = [k for k in c["trechos"].renderer().categories() if k.value() == camadas.FORA_DO_SETOR][0]
+assert fora.symbol().symbolLayer(0).properties()["line_style"] == "dash"
+assert not camadas.estilo_em_dia(c["trechos"], "trechos") and not camadas.estilo_em_dia(ls_, "setores")
 
 class Bar:
     def pushMessage(self, *a, **k): print("MSG:", a[1])

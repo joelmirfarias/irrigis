@@ -257,7 +257,7 @@ BARROS, A. C. *Hidráulica para projetos de irrigação*. Arapiraca: Edição do
 
 BERNARDO, S.; SOARES, A. A.; MANTOVANI, E. C. *Manual de irrigação*. 8. ed. Viçosa: UFV, 2006. [Para a potência da bomba; conferir a página.]
 
-IMPLEBRÁS. *Filtros de disco 130 mícron*: perda de carga. Catálogo. [Referência completa a confirmar.]
+IMPLEBRÁS. *Filtros de disco 130 mícron*: perda de carga. [S. l.]: Implebrás, 2026. Catálogo.
 
 THEBE. *Série 16P*: bomba centrífuga monoestágio, 3500 rpm, 60 Hz. Catálogo. [Referência completa a confirmar.]
 

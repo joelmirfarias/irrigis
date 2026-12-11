@@ -226,6 +226,8 @@ $$P_s = \frac{1000 \, (Q_s/3600) \, AMT_s \, (1 + folga/100)}{75\,\eta} \qquad (
 
 A potência em kW é $P \times 0{,}7355$. A aba também traz o gráfico vazão × AMT de cada setor (ponto de operação).
 
+**Conferência de bomba existente.** Quando a bomba já existe, a aba BOMBA recebe a tabela de AMT × vazão do catálogo e interpola linearmente: a AMT que a bomba fornece na vazão de projeto, $H_b(Q_{proj})$, e a vazão que ela fornece na AMT de projeto, $Q_b(AMT_{proj})$. A bomba atende quando $H_b(Q_{proj}) \ge AMT_{proj}$, $Q_b(AMT_{proj}) \ge Q_{proj}$, o ponto está na faixa do catálogo e a potência no eixo (equação 21) não passa a do motor. No caso da Fazenda Piabinha, a motobomba existente é a Thebe TH-16P, 3 cv, rotor de 159 mm, 3500 rpm: $H_b(6{,}10) = 43{,}31$ m.c.a. e $Q_b(42{,}21) = 6{,}90$ m³ h⁻¹, com rendimento de cerca de 40% lido nas curvas de isorrendimento e potência no eixo de 2,00 cv. A bomba atende, com folga de cerca de 1,1 m.c.a. O modelo em branco da planilha não traz esse bloco.
+
 ## 5.8 Lista de materiais (aba MATERIAIS)
 
 Para cada tubo usado na rede, soma-se o comprimento desenhado, aplica-se a folga de compra (opcional) e calcula-se o número de barras:
@@ -256,6 +258,8 @@ BARROS, A. C. *Hidráulica para projetos de irrigação*. Arapiraca: Edição do
 BERNARDO, S.; SOARES, A. A.; MANTOVANI, E. C. *Manual de irrigação*. 8. ed. Viçosa: UFV, 2006. [Para a potência da bomba; conferir a página.]
 
 IMPLEBRÁS. *Filtros de disco 130 mícron*: perda de carga. Catálogo. [Referência completa a confirmar.]
+
+THEBE. *Série 16P*: bomba centrífuga monoestágio, 3500 rpm, 60 Hz. Catálogo. [Referência completa a confirmar.]
 
 NETAFIM. *Manual de projetos*. 2014. [Citado por Barros (2022); referência completa a confirmar.]
 

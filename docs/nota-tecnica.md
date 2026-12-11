@@ -100,20 +100,20 @@ O comando **Folha ABNT** cria um layout em A4, A3 ou A2 (paisagem) com moldura, 
 |---|---|
 | Aceleração da gravidade, $g$ | 9,81 m s⁻² |
 | Viscosidade cinemática da água, $\nu$ | 1,003 × 10⁻⁶ m² s⁻¹ |
-| Coeficiente da equação de Blasius, $c$ | 0,3164 |
-| Fator da perda na lateral (pressão no início) | 0,75 |
-| Fator do desnível na lateral | 0,5 |
-| Comprimento equivalente da inserção do emissor, $L_e$ | 0,20 m por emissor |
-| Variação de pressão admitida no setor | 20% da pressão de serviço |
+| Coeficiente da equação de Blasius, $c$ | 0,32 (Barros, 2022, eq. 3.18) |
+| Fator da perda na lateral (pressão no início) | 0,733 (Barros, 2022, eq. 8.37) |
+| Fator do desnível na lateral | 0,5 (Barros, 2022, eq. 8.37) |
+| Comprimento equivalente da inserção do emissor, $L_e$ | 0,23 m por emissor (emissor conectado na linha; Barros, 2022, eq. 3.25) |
+| Variação de pressão admitida no setor | 20% da pressão de serviço (Barros, 2023) |
 | Folga da bomba | 10% |
 | Velocidade máxima | 2,0 m s⁻¹ (lateral); 1,5 m s⁻¹ (derivação, secundária, principal, adutora); 1,0 m s⁻¹ (sucção) |
-| Perda localizada (% da perda contínua) | 10% (derivação, secundária, principal, adutora); 50% (sucção); na lateral, por comprimento equivalente |
+| Perda localizada (% da perda contínua) | 5% (derivação, secundária, principal, adutora; Barros, 2023); 50% (sucção, critério dos autores); na lateral, por comprimento equivalente |
 
-Os valores acima são critérios de projeto e podem ser alterados pelo usuário. O tubo de cada trecho vem de um catálogo (aba CATÁLOGO) com diâmetro interno e PN.
+Os coeficientes seguem Barros (2022; 2023). Os valores são critérios de projeto e podem ser alterados pelo usuário. O tubo de cada trecho vem de um catálogo (aba CATÁLOGO) com diâmetro interno e PN.
 
 ## 5.2 Equações hidráulicas básicas
 
-Velocidade média no trecho, com $Q$ em L h⁻¹ e $D$ (diâmetro interno) em m:
+As equações 1 a 4 seguem Barros (2023, cap. 3) e Barros (2022, cap. 3). Velocidade média no trecho, com $Q$ em L h⁻¹ e $D$ (diâmetro interno) em m:
 
 $$V = \frac{Q / 3\,600\,000}{\pi D^2 / 4} \qquad (1)$$
 
@@ -121,15 +121,15 @@ Número de Reynolds:
 
 $$Re = \frac{V D}{\nu} \qquad (2)$$
 
-Fator de atrito de Blasius, para tubos lisos em regime turbulento:
+Fator de atrito de Blasius, para tubos lisos em regime turbulento, válido para $4\,000 < Re < 10^5$ (BARROS, 2022, eq. 3.18):
 
-$$f = c \, Re^{-0{,}25}, \quad c = 0{,}3164 \qquad (3)$$
+$$f = c \, Re^{-0{,}25}, \quad c = 0{,}32 \qquad (3)$$
 
 Perda de carga contínua pela equação de Darcy-Weisbach, para um trecho de comprimento $L$:
 
 $$h_f = f \, \frac{L}{D} \, \frac{V^2}{2g} \qquad (4)$$
 
-Perda localizada como porcentagem $k_\%$ da perda contínua, e perda total:
+Perda localizada como porcentagem $k_\%$ da perda contínua (BARROS, 2023, cap. 3), e perda total:
 
 $$h_l = h_f \, \frac{k_\%}{100}, \qquad h_t = h_f + h_l \qquad (5)$$
 
@@ -143,13 +143,13 @@ Número de emissores e vazão da lateral, com $L$ o comprimento da lateral, $S_e
 
 $$N = \left\lfloor \frac{L}{S_e} \right\rfloor, \qquad Q_{lat} = N \, q_e \qquad (7)$$
 
-A perda de carga na lateral é calculada emissor a emissor. No segmento $i$ (contado da ponta para o início, $i = 1 \dots N$), a vazão é $i\,q_e$, e o comprimento de cada segmento é o espaçamento acrescido do comprimento equivalente da inserção do emissor:
+A perda de carga na lateral é calculada emissor a emissor, com o comprimento equivalente dos emissores somado ao espaçamento, conforme o conceito de perda unitária em tubulação com emissores, $J' = J\,(S_e + L_e)/S_e$ (BARROS, 2022, eq. 3.22 a 3.25 e 8.35). No segmento $i$ (contado da ponta para o início, $i = 1 \dots N$), a vazão é $i\,q_e$, e o comprimento de cada segmento é o espaçamento acrescido do comprimento equivalente da inserção do emissor:
 
 $$h_{f,lat} = \sum_{i=1}^{N} f_i \, \frac{S_e + L_e}{D} \, \frac{V_i^2}{2g}, \qquad V_i = \frac{i\,q_e / 3\,600\,000}{\pi D^2/4}, \quad f_i = c\,\left(\frac{V_i D}{\nu}\right)^{-0{,}25} \qquad (8)$$
 
-Pressão necessária no início da lateral, com $H_s$ a pressão de serviço do emissor:
+Pressão necessária no início da lateral, com $H_s$ a pressão de serviço do emissor (BARROS, 2022, eq. 8.37):
 
-$$H_{in} = H_s + 0{,}75 \, h_{f,lat} + 0{,}5 \, \Delta z \qquad (9)$$
+$$H_{in} = H_s + 0{,}733 \, h_{f,lat} + 0{,}5 \, \Delta z \qquad (9)$$
 
 Pressão no fim da lateral:
 
@@ -177,7 +177,7 @@ $$H_{in,j} = \max_k \left[ H_k + \left(1 + \frac{k_\%}{100}\right) \sum_{m \le k
 
 $$H_{in,j} = H_{jus,j} + h_{t,j} + \Delta z_j \qquad (15)$$
 
-**Escolha do tubo.** Quando o usuário não define o tubo, a planilha sugere, entre os tubos marcados no catálogo, o de menor PN que suporta a pressão do trecho e, entre esses, o de menor diâmetro com $V \le V_{máx}$. O trecho é marcado como PROVISÓRIO quando falta tubo, falta a porcentagem de perda localizada, a velocidade passa do limite ou o PN é insuficiente.
+**Escolha do tubo.** A conferência do PN segue Barros (2023, cap. 6). Quando o usuário não define o tubo, a planilha sugere, entre os tubos marcados no catálogo, o de menor PN que suporta a pressão do trecho e, entre esses, o de menor diâmetro com $V \le V_{máx}$. O trecho é marcado como PROVISÓRIO quando falta tubo, falta a porcentagem de perda localizada, a velocidade passa do limite ou o PN é insuficiente.
 
 ## 5.5 Setores (aba SETORES (cálculo))
 
@@ -187,7 +187,7 @@ $$Q_s = \frac{1}{1000}\left(\sum_{j \in s} Q_{própria,j} + \sum_{lat \in s} Q_{
 
 A pressão no cavalete é a pressão no início do primeiro trecho do setor (equação 14). Dois critérios são verificados:
 
-- variação de pressão entre os inícios das laterais: $\max H_{in} - \min H_{in} \le 0{,}20 \, H_s$;
+- variação de pressão entre os inícios das laterais: $\max H_{in} - \min H_{in} \le 0{,}20 \, H_s$ (BARROS, 2023);
 - para gotejador autocompensante, as pressões no início e no fim de todas as laterais devem ficar dentro da faixa de compensação do emissor.
 
 ## 5.6 Filtro (aba FILTRO)
@@ -241,7 +241,11 @@ Cada linha das abas de cálculo tem uma coluna "Situação". O resultado sai com
 
 # 8. Referências
 
-[A completar pelos autores com a referência de livro-texto adotada para as equações 3, 4, 8 e 9. Sugestões a confirmar: BERNARDO, S.; SOARES, A. A.; MANTOVANI, E. C. *Manual de irrigação*. 8. ed. Viçosa: UFV, 2006; KELLER, J.; BLIESNER, R. D. *Sprinkle and trickle irrigation*. New York: Van Nostrand Reinhold, 1990.]
+BARROS, A. C. *Projetos de irrigação por gotejamento e microaspersão*. Arapiraca: Edição do autor, 2022. 198 p.
+
+BARROS, A. C. *Hidráulica para projetos de irrigação*. Arapiraca: Edição do autor, 2023.
+
+BERNARDO, S.; SOARES, A. A.; MANTOVANI, E. C. *Manual de irrigação*. 8. ed. Viçosa: UFV, 2006. [Para AMT e potência da bomba; conferir a página.]
 
 EUROPEAN SPACE AGENCY. *Copernicus DEM: global and European digital elevation model*. Disponível em: https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM. Acesso em: 11 dez. 2026.
 

@@ -75,6 +75,9 @@ Versão 0.11.2. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada 
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).
 - Dimensões do carimbo ABNT: conferir com a norma (NBR 10068/10582) e o orientador.
 
+## Nota técnica
+As rotinas do plugin e todas as fórmulas da planilha estão descritas em [`docs/nota-tecnica.md`](docs/nota-tecnica.md).
+
 ## Licença
 GNU General Public License v3.0 (veja o arquivo `LICENSE`), licença compatível com o QGIS.
 

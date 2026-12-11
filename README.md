@@ -75,6 +75,9 @@ Versão 0.11.2. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada 
 - Colunas do CSV: confirmar com a planilha real se falta algo (ex.: coeficiente de rugosidade, número de emissores).
 - Dimensões do carimbo ABNT: conferir com a norma (NBR 10068/10582) e o orientador.
 
+## Nota técnica
+As rotinas do plugin e todas as fórmulas da planilha estão descritas em [`docs/nota-tecnica.md`](docs/nota-tecnica.md).
+
 ## Licença
 GNU General Public License v3.0 (veja o arquivo `LICENSE`), licença compatível com o QGIS.
 
@@ -82,4 +85,4 @@ GNU General Public License v3.0 (veja o arquivo `LICENSE`), licença compatível
 FARIAS, J. J. A.; ALVES, C. P.; BARROS, A. C. IrriGIS: plugin para dimensionamento de projetos de irrigação. Versão 0.11.2. 2026. DOI: https://doi.org/10.5281/zenodo.25091086. Disponível em: https://github.com/joelmirfarias/irrigis. (Trabalho de conclusão da Especialização em Engenharia de Irrigação, UFS.)
 
 ## Planilha de cálculo
-O dimensionamento hidráulico é feito na planilha "IrriGIS - Cálculo hidráulico", que lê os CSV exportados pelo plugin. Uma cópia em .xlsx acompanha cada release.
+O dimensionamento hidráulico é feito na planilha "IrriGIS - Cálculo hidráulico", que lê os CSV exportados pelo plugin. Modelo em branco para copiar: https://docs.google.com/spreadsheets/d/10092pfAHnhaMTyU4J3YaxG7Er3h1XyGtCiHeBtXia7A/copy (depois, cole na aba FONTE DE DADOS os links dos CSV exportados, compartilhados com "qualquer pessoa com o link").

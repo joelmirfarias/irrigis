@@ -18,6 +18,8 @@ Esta nota técnica documenta o funcionamento do IrriGIS, versão 0.11.2 (DOI: 10
 
 O fluxo de trabalho tem duas partes. O plugin organiza a geometria e os atributos da rede e não executa cálculo hidráulico. A planilha recebe os CSV exportados e executa todo o dimensionamento. O sistema trata irrigação localizada por gotejamento, com um setor em operação por vez.
 
+Versão formatada pela ABNT (NBR 10719), com capa, resumo, listas e sumário: [nota-tecnica-ABNT.pdf](nota-tecnica-ABNT.pdf).
+
 # 2. Ambiente e linguagem
 
 | Item | Descrição |
@@ -28,7 +30,7 @@ O fluxo de trabalho tem duas partes. O plugin organiza a geometria e os atributo
 | Medidas | Comprimentos e áreas elipsoidais (`QgsDistanceArea`, elipsoide do projeto) |
 | Módulos sem dependência do QGIS | `rede.py` (topologia), `laterais.py` (geração de laterais), `setores.py` (regras de setor), `limpeza.py` (limpeza de nós), `exportar.py` (CSV); testados com `pytest` |
 | Módulos com QGIS | `plugin.py` (interface e orquestração), `camadas.py` (camadas, formulários e estilos), `curvas.py` (curvas de nível, GDAL), `layout.py` (prancha ABNT) |
-| Planilha | Google Sheets (também abre no Excel), com abas CONFIGURAÇÕES, TUBOS, LATERAIS, REDE, SETORES (cálculo), FILTRO, BOMBA e MATERIAIS, e abas ocultas que recebem os CSV |
+| Planilha | Google Sheets (também abre no Excel), com abas CONFIGURAÇÕES, TUBOS, LATERAIS, REDE, SETORES (cálculo), FILTRO, BOMBA, MODELOS BOMBA e MATERIAIS, e abas ocultas que recebem os CSV |
 | Licença | GNU GPL v3.0 |
 | Código | https://github.com/joelmirfarias/irrigis |
 
@@ -105,7 +107,7 @@ O comando **Folha ABNT** cria um layout em A4, A3 ou A2 (paisagem) com moldura, 
 | Fator do desnível na lateral | 0,5 (Barros, 2022, eq. 8.37) |
 | Comprimento equivalente da inserção do emissor, $L_e$ | 0,23 m por emissor (emissor conectado na linha; Barros, 2022, eq. 3.25) |
 | Variação de pressão admitida no setor | 20% da pressão de serviço (Barros, 2023) |
-| Folga da bomba | 4% na AMT (até 125 m.c.a.; acima, +5 m.c.a.) e 5% na vazão (até 100 m³ h⁻¹; acima, 3%) (Netafim, 2014, citado por Barros, 2022, item 8.7.2) |
+| Folga da bomba | 4% na AMT (até 125 m.c.a.; acima, +5 m.c.a.) e 5% na vazão (até 100 m³ h⁻¹; acima, 3%) (Netafim, 2014 *apud* Barros, 2022) |
 | Velocidade máxima | 2,0 m s⁻¹ (lateral); 1,5 m s⁻¹ (derivação, secundária, principal, adutora); 1,0 m s⁻¹ (sucção) (Barros, 2022, item 8.6) |
 | Perda localizada | 5% da AMT (Barros, 2022, eq. 8.43); na lateral, por comprimento equivalente. A planilha permite, como alternativa, uma porcentagem da perda contínua por trecho (adotada igual a zero) |
 
@@ -198,7 +200,7 @@ $$h_{filtro} = h_{filtro,limpo} + \Delta H_{limpeza} \qquad (17)$$
 
 A vazão de projeto do filtro é a maior vazão entre os setores, e a capacidade é o número de filtros em paralelo vezes a vazão máxima de cada um.
 
-No caso de aplicação (Fazenda Piabinha), os dados do filtro vieram do catálogo do fabricante (Implebrás, filtro de disco 130 mícrons, modelo 912: filtro plástico em T, rosca macho de 3", área de filtragem de 1.805 cm²). A perda do filtro limpo foi estimada da curva de perda de carga do catálogo. Pelos pontos lidos na curva, ajustou-se a potência $\Delta P = k\,Q^x$, com $x \approx 2$ e $k \approx 2{,}0 \times 10^{-4}$ bar (Q em m³ h⁻¹), o que dá $h_{filtro,limpo} = 0{,}00204\,Q^2$ em m.c.a. Abaixo de 7 m³ h⁻¹, início da curva no catálogo, o valor é extrapolado. A vazão máxima do filtro é de 50 m³ h⁻¹, pela tabela de produtos do fabricante (o filtro opera com 12% da capacidade), e o diferencial de limpeza foi adotado em 5 m.c.a. (0,5 bar), como critério de projeto. Na vazão de projeto do filtro (5,81 m³ h⁻¹), a perda com o filtro sujo é de 5,07 m.c.a. O modelo em branco da planilha traz a aba FILTRO vazia.
+No caso de aplicação (Fazenda Piabinha), os dados do filtro vieram do catálogo do fabricante (Implebrás, 2026; filtro de disco 130 mícrons, modelo 912: filtro plástico em T, rosca macho de 3", área de filtragem de 1.805 cm²). A perda do filtro limpo foi estimada da curva de perda de carga do catálogo. Pelos pontos lidos na curva, ajustou-se a potência $\Delta P = k\,Q^x$, com $x \approx 2$ e $k \approx 2{,}0 \times 10^{-4}$ bar (Q em m³ h⁻¹), o que dá $h_{filtro,limpo} = 0{,}00204\,Q^2$ em m.c.a. Abaixo de 7 m³ h⁻¹, início da curva no catálogo, o valor é extrapolado. A vazão máxima do filtro é de 50 m³ h⁻¹, pela tabela de produtos do fabricante (o filtro opera com 12% da capacidade), e o diferencial de limpeza foi adotado em 5 m.c.a. (0,5 bar), como critério de projeto. Na vazão de projeto do filtro (5,81 m³ h⁻¹), a perda com o filtro sujo é de 5,07 m.c.a. O modelo em branco da planilha traz a aba FILTRO vazia.
 
 ## 5.7 Altura manométrica total e bomba (aba BOMBA)
 
@@ -214,7 +216,7 @@ $$AMT_s = \left[H_{cav,s} + h_{caminho,s} + (z_{cav,s} - NA) + h_{filtro}\right]
 
 Essa forma corresponde à de Barros (2022, eq. 8.43): a perda nas linhas principal, de recalque e de sucção ($h_{caminho}$), a pressão no início da derivação, os desníveis geométricos da sucção e do recalque ($z_{cav} - NA$) e a perda nos filtros, com a perda localizada de 5% da altura manométrica.
 
-O setor crítico é o de maior AMT. A AMT de projeto e a vazão de projeto da bomba aplicam as folgas do Manual de Projetos da Netafim (2014), adotadas por Barros (2022, item 8.7.2):
+O setor crítico é o de maior AMT. A AMT de projeto e a vazão de projeto da bomba aplicam as folgas do manual de projetos da Netafim (2014 *apud* Barros, 2022):
 
 $$AMT_{proj} = \begin{cases} 1{,}04\,\max_s AMT_s, & \max_s AMT_s \le 125 \text{ m} \\ \max_s AMT_s + 5, & \text{caso contrário} \end{cases} \qquad (20)$$
 
@@ -226,7 +228,7 @@ $$P_s = \frac{1000 \, (Q_s/3600) \, AMT_s \, (1 + folga/100)}{75\,\eta} \qquad (
 
 A potência em kW é $P \times 0{,}7355$. A aba também traz o gráfico vazão × AMT de cada setor (ponto de operação).
 
-**Conferência da bomba.** A aba MODELOS BOMBA guarda as curvas (AMT × vazão do catálogo, com a AMT em ordem crescente) de até três bombas candidatas, com o modelo e a potência do motor. Na aba BOMBA, abaixo do gráfico, uma caixa de seleção para cada bomba define quais curvas aparecem no gráfico (até as três ao mesmo tempo), junto com os pontos de operação dos setores, e uma lista escolhe a bomba conferida. A escala do gráfico segue os pontos dos setores: a vazão vai de 0 a 1,3 vez a maior vazão de setor, e a AMT, de 0,8 vez a menor a 1,2 vez a maior AMT de setor, arredondadas. Cada curva é reamostrada por interpolação linear em 21 vazões igualmente espaçadas nessa faixa e desenhada como linha; os trechos fora da faixa de AMT não aparecem. Para a bomba conferida, a planilha interpola linearmente a curva: a AMT que a bomba fornece na vazão de projeto, $H_b(Q_{proj})$, e a vazão que ela fornece na AMT de projeto, $Q_b(AMT_{proj})$. A bomba atende quando $H_b(Q_{proj}) \ge AMT_{proj}$, $Q_b(AMT_{proj}) \ge Q_{proj}$, o ponto está na faixa do catálogo e a potência no eixo (equação 21) não passa a do motor. No caso da Fazenda Piabinha, a motobomba existente é a Thebe TH-16P, 3 cv, rotor de 159 mm, 3500 rpm: $H_b(6{,}10) = 43{,}31$ m.c.a. e $Q_b(42{,}21) = 6{,}90$ m³ h⁻¹, com rendimento de cerca de 40% lido nas curvas de isorrendimento e potência no eixo de 2,00 cv. A bomba atende, com folga de cerca de 1,1 m.c.a. No modelo em branco, a aba MODELOS BOMBA vem vazia.
+**Conferência da bomba.** A aba MODELOS BOMBA guarda as curvas (AMT × vazão do catálogo, com a AMT em ordem crescente) de até três bombas candidatas, com o modelo e a potência do motor. Na aba BOMBA, abaixo do gráfico, uma caixa de seleção para cada bomba define quais curvas aparecem no gráfico (até as três ao mesmo tempo), junto com os pontos de operação dos setores, e uma lista escolhe a bomba conferida. A escala do gráfico segue os pontos dos setores: a vazão vai de 0 a 1,3 vez a maior vazão de setor, e a AMT, de 0,8 vez a menor a 1,2 vez a maior AMT de setor, arredondadas. Cada curva é reamostrada por interpolação linear em 21 vazões igualmente espaçadas nessa faixa e desenhada como linha; os trechos fora da faixa de AMT não aparecem. Para a bomba conferida, a planilha interpola linearmente a curva: a AMT que a bomba fornece na vazão de projeto, $H_b(Q_{proj})$, e a vazão que ela fornece na AMT de projeto, $Q_b(AMT_{proj})$. A bomba atende quando $H_b(Q_{proj}) \ge AMT_{proj}$, $Q_b(AMT_{proj}) \ge Q_{proj}$, o ponto está na faixa do catálogo e a potência no eixo (equação 21) não passa a do motor. No caso da Fazenda Piabinha, a motobomba existente é a Thebe TH-16P, 3 cv, rotor de 159 mm, 3500 rpm (Thebe, [2015]): $H_b(6{,}10) = 43{,}31$ m.c.a. e $Q_b(42{,}21) = 6{,}90$ m³ h⁻¹, com rendimento de cerca de 40% lido nas curvas de isorrendimento e potência no eixo de 2,00 cv. A bomba atende, com folga de cerca de 1,1 m.c.a. No modelo em branco, a aba MODELOS BOMBA vem vazia.
 
 ## 5.8 Lista de materiais (aba MATERIAIS)
 
@@ -255,16 +257,14 @@ BARROS, A. C. *Projetos de irrigação por gotejamento e microaspersão*. Arapir
 
 BARROS, A. C. *Hidráulica para projetos de irrigação*. Arapiraca: Edição do autor, 2023.
 
-BERNARDO, S.; SOARES, A. A.; MANTOVANI, E. C. *Manual de irrigação*. 8. ed. Viçosa: UFV, 2006. [Para a potência da bomba; conferir a página.]
+BERNARDO, S.; SOARES, A. A.; MANTOVANI, E. C. *Manual de irrigação*. 8. ed. Viçosa: Editora UFV, 2006.
+
+EUROPEAN SPACE AGENCY. *Copernicus DEM*: global and European digital elevation model. [S. l.]: ESA, 2026. Disponível em: https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM. Acesso em: 11 dez. 2026.
+
+FARIAS, J. J. A.; ALVES, C. P.; BARROS, A. C. *IrriGIS*: plugin para dimensionamento de projetos de irrigação. Versão 0.11.2. [S. l.]: Zenodo, 2026. DOI: https://doi.org/10.5281/zenodo.25091086.
 
 IMPLEBRÁS. *Filtros de disco 130 mícron*: tabela de produtos e perda de carga. [S. l.]: Implebrás, 2026. Catálogo.
 
-THEBE. *Série 16P*: bomba centrífuga monoestágio, 3500 rpm, 60 Hz. Catálogo. [Referência completa a confirmar.]
+QGIS DEVELOPMENT TEAM. *QGIS Geographic Information System*. [S. l.]: Open Source Geospatial Foundation, 2026. Disponível em: https://qgis.org. Acesso em: 11 dez. 2026.
 
-NETAFIM. *Manual de projetos*. 2014. [Citado por Barros (2022); referência completa a confirmar.]
-
-EUROPEAN SPACE AGENCY. *Copernicus DEM: global and European digital elevation model*. Disponível em: https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM. Acesso em: 11 dez. 2026.
-
-FARIAS, J. J. A.; ALVES, C. P.; BARROS, A. C. *IrriGIS: plugin para dimensionamento de projetos de irrigação*. Versão 0.11.2. Zenodo, 2026. DOI: 10.5281/zenodo.25091086.
-
-QGIS DEVELOPMENT TEAM. *QGIS Geographic Information System*. Open Source Geospatial Foundation, 2026. Disponível em: https://qgis.org.
+THEBE. *Série 16P*: bomba centrífuga monoestágio, 3500 rpm, 60 Hz. [S. l.]: Thebe Bombas Hidráulicas, [2015]. Catálogo.

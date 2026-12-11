@@ -198,6 +198,8 @@ $$h_{filtro} = h_{filtro,limpo} + \Delta H_{limpeza} \qquad (17)$$
 
 A vazão de projeto do filtro é a maior vazão entre os setores, e a capacidade é o número de filtros em paralelo vezes a vazão máxima de cada um.
 
+No caso de aplicação (Fazenda Piabinha), os dados do filtro foram **estimados da curva de perda de carga do catálogo** do fabricante (Implebrás, filtro de disco 130 mícrons, modelo 0912, 3" S T), até a confirmação com a tabela do fabricante. Pelos pontos lidos na curva, ajustou-se a potência $\Delta P = k\,Q^x$, com $x \approx 2$ e $k \approx 2{,}0 \times 10^{-4}$ bar (Q em m³ h⁻¹), o que dá $h_{filtro,limpo} = 0{,}00204\,Q^2$ em m.c.a. Abaixo de 7 m³ h⁻¹, início da curva no catálogo, o valor é extrapolado. A vazão máxima do filtro (30 m³ h⁻¹) foi tomada como a vazão em que a perda do filtro limpo chega a cerca de 0,2 bar, e o diferencial de limpeza foi adotado em 5 m.c.a. (0,5 bar), como critério de projeto. Na vazão de projeto do filtro (5,81 m³ h⁻¹), a perda com o filtro sujo é de 5,07 m.c.a. O modelo em branco da planilha traz a aba FILTRO vazia.
+
 ## 5.7 Altura manométrica total e bomba (aba BOMBA)
 
 A perda no caminho de cada setor é recalculada com a vazão do próprio setor em cada trecho do caminho do cavalete até a captação (equações 1 a 5):
@@ -252,6 +254,8 @@ BARROS, A. C. *Projetos de irrigação por gotejamento e microaspersão*. Arapir
 BARROS, A. C. *Hidráulica para projetos de irrigação*. Arapiraca: Edição do autor, 2023.
 
 BERNARDO, S.; SOARES, A. A.; MANTOVANI, E. C. *Manual de irrigação*. 8. ed. Viçosa: UFV, 2006. [Para a potência da bomba; conferir a página.]
+
+IMPLEBRÁS. *Filtros de disco 130 mícron*: perda de carga. Catálogo. [Referência completa a confirmar.]
 
 NETAFIM. *Manual de projetos*. 2014. [Citado por Barros (2022); referência completa a confirmar.]
 

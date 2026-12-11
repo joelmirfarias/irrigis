@@ -1,5 +1,7 @@
 # IrriGIS
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25091086.svg)](https://doi.org/10.5281/zenodo.25091086)
+
 Plugin do QGIS para o TCC (pós-graduação em Engenharia de Irrigação).
 
 O IrriGIS **desenha** a rede de irrigação, os setores, os talhões e as linhas de plantio, **liga a rede** (o que alimenta o quê), **exporta CSV** para o dimensionamento em planilha e **monta a prancha** em folha ABNT.
@@ -77,7 +79,7 @@ Versão 0.11.2. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada 
 GNU General Public License v3.0 (veja o arquivo `LICENSE`), licença compatível com o QGIS.
 
 ## Como citar
-FARIAS, J. J. A.; ALVES, C. P.; BARROS, A. C. IrriGIS: plugin para dimensionamento de projetos de irrigação. Versão 0.11.2. 2026. Disponível em: https://github.com/joelmirfarias/irrigis. (Trabalho de conclusão da Especialização em Engenharia de Irrigação, UFS.)
+FARIAS, J. J. A.; ALVES, C. P.; BARROS, A. C. IrriGIS: plugin para dimensionamento de projetos de irrigação. Versão 0.11.2. 2026. DOI: https://doi.org/10.5281/zenodo.25091086. Disponível em: https://github.com/joelmirfarias/irrigis. (Trabalho de conclusão da Especialização em Engenharia de Irrigação, UFS.)
 
 ## Planilha de cálculo
 O dimensionamento hidráulico é feito na planilha "IrriGIS - Cálculo hidráulico", que lê os CSV exportados pelo plugin. Uma cópia em .xlsx acompanha cada release.

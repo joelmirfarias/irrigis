@@ -198,6 +198,8 @@ $$h_{filtro} = h_{filtro,limpo} + \Delta H_{limpeza} \qquad (17)$$
 
 A vazão de projeto do filtro é a maior vazão entre os setores, e a capacidade é o número de filtros em paralelo vezes a vazão máxima de cada um.
 
+No caso de aplicação (Fazenda Piabinha), os dados do filtro foram **estimados da curva de perda de carga do catálogo** do fabricante (Implebrás, filtro de disco 130 mícrons, modelo 0912, 3" S T), até a confirmação com a tabela do fabricante. Pelos pontos lidos na curva, ajustou-se a potência $\Delta P = k\,Q^x$, com $x \approx 2$ e $k \approx 2{,}0 \times 10^{-4}$ bar (Q em m³ h⁻¹), o que dá $h_{filtro,limpo} = 0{,}00204\,Q^2$ em m.c.a. Abaixo de 7 m³ h⁻¹, início da curva no catálogo, o valor é extrapolado. A vazão máxima do filtro (30 m³ h⁻¹) foi tomada como a vazão em que a perda do filtro limpo chega a cerca de 0,2 bar, e o diferencial de limpeza foi adotado em 5 m.c.a. (0,5 bar), como critério de projeto. Na vazão de projeto do filtro (5,81 m³ h⁻¹), a perda com o filtro sujo é de 5,07 m.c.a. O modelo em branco da planilha traz a aba FILTRO vazia.
+
 ## 5.7 Altura manométrica total e bomba (aba BOMBA)
 
 A perda no caminho de cada setor é recalculada com a vazão do próprio setor em cada trecho do caminho do cavalete até a captação (equações 1 a 5):
@@ -223,6 +225,8 @@ Com esses valores, a bomba é escolhida nas curvas dos catálogos, no ponto de i
 $$P_s = \frac{1000 \, (Q_s/3600) \, AMT_s \, (1 + folga/100)}{75\,\eta} \qquad (21)$$
 
 A potência em kW é $P \times 0{,}7355$. A aba também traz o gráfico vazão × AMT de cada setor (ponto de operação).
+
+**Conferência da bomba.** A aba MODELOS BOMBA guarda as curvas (AMT × vazão do catálogo, com a AMT em ordem crescente) de até três bombas candidatas, com o modelo e a potência do motor. Na aba BOMBA, abaixo do gráfico, uma caixa de seleção para cada bomba define quais curvas aparecem no gráfico (até as três ao mesmo tempo), junto com os pontos de operação dos setores, e uma lista escolhe a bomba conferida. A escala do gráfico segue os pontos dos setores: a vazão vai de 0 a 1,3 vez a maior vazão de setor, e a AMT, de 0,8 vez a menor a 1,2 vez a maior AMT de setor, arredondadas. Cada curva é reamostrada por interpolação linear em 21 vazões igualmente espaçadas nessa faixa e desenhada como linha; os trechos fora da faixa de AMT não aparecem. Para a bomba conferida, a planilha interpola linearmente a curva: a AMT que a bomba fornece na vazão de projeto, $H_b(Q_{proj})$, e a vazão que ela fornece na AMT de projeto, $Q_b(AMT_{proj})$. A bomba atende quando $H_b(Q_{proj}) \ge AMT_{proj}$, $Q_b(AMT_{proj}) \ge Q_{proj}$, o ponto está na faixa do catálogo e a potência no eixo (equação 21) não passa a do motor. No caso da Fazenda Piabinha, a motobomba existente é a Thebe TH-16P, 3 cv, rotor de 159 mm, 3500 rpm: $H_b(6{,}10) = 43{,}31$ m.c.a. e $Q_b(42{,}21) = 6{,}90$ m³ h⁻¹, com rendimento de cerca de 40% lido nas curvas de isorrendimento e potência no eixo de 2,00 cv. A bomba atende, com folga de cerca de 1,1 m.c.a. No modelo em branco, a aba MODELOS BOMBA vem vazia.
 
 ## 5.8 Lista de materiais (aba MATERIAIS)
 
@@ -252,6 +256,10 @@ BARROS, A. C. *Projetos de irrigação por gotejamento e microaspersão*. Arapir
 BARROS, A. C. *Hidráulica para projetos de irrigação*. Arapiraca: Edição do autor, 2023.
 
 BERNARDO, S.; SOARES, A. A.; MANTOVANI, E. C. *Manual de irrigação*. 8. ed. Viçosa: UFV, 2006. [Para a potência da bomba; conferir a página.]
+
+IMPLEBRÁS. *Filtros de disco 130 mícron*: perda de carga. Catálogo. [Referência completa a confirmar.]
+
+THEBE. *Série 16P*: bomba centrífuga monoestágio, 3500 rpm, 60 Hz. Catálogo. [Referência completa a confirmar.]
 
 NETAFIM. *Manual de projetos*. 2014. [Citado por Barros (2022); referência completa a confirmar.]
 

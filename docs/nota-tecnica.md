@@ -28,7 +28,7 @@ O fluxo de trabalho tem duas partes. O plugin organiza a geometria e os atributo
 | Medidas | Comprimentos e áreas elipsoidais (`QgsDistanceArea`, elipsoide do projeto) |
 | Módulos sem dependência do QGIS | `rede.py` (topologia), `laterais.py` (geração de laterais), `setores.py` (regras de setor), `limpeza.py` (limpeza de nós), `exportar.py` (CSV); testados com `pytest` |
 | Módulos com QGIS | `plugin.py` (interface e orquestração), `camadas.py` (camadas, formulários e estilos), `curvas.py` (curvas de nível, GDAL), `layout.py` (prancha ABNT) |
-| Planilha | Google Sheets (também abre no Excel), com abas CONFIGURAÇÕES, CATÁLOGO, LATERAIS, REDE, SETORES (cálculo), FILTRO, BOMBA e MATERIAIS, e abas ocultas que recebem os CSV |
+| Planilha | Google Sheets (também abre no Excel), com abas CONFIGURAÇÕES, TUBOS, LATERAIS, REDE, SETORES (cálculo), FILTRO, BOMBA e MATERIAIS, e abas ocultas que recebem os CSV |
 | Licença | GNU GPL v3.0 |
 | Código | https://github.com/joelmirfarias/irrigis |
 
@@ -109,7 +109,7 @@ O comando **Folha ABNT** cria um layout em A4, A3 ou A2 (paisagem) com moldura, 
 | Velocidade máxima | 2,0 m s⁻¹ (lateral); 1,5 m s⁻¹ (derivação, secundária, principal, adutora); 1,0 m s⁻¹ (sucção) (Barros, 2022, item 8.6) |
 | Perda localizada | 5% da AMT (Barros, 2022, eq. 8.43); na lateral, por comprimento equivalente. A planilha permite, como alternativa, uma porcentagem da perda contínua por trecho (adotada igual a zero) |
 
-Os coeficientes seguem Barros (2022; 2023). Os valores são critérios de projeto e podem ser alterados pelo usuário. O tubo de cada trecho vem de um catálogo (aba CATÁLOGO) com diâmetro interno e PN.
+Os coeficientes seguem Barros (2022; 2023). Os valores são critérios de projeto e podem ser alterados pelo usuário. O tubo de cada trecho vem da aba TUBOS, uma lista de tubos com diâmetro interno e PN.
 
 ## 5.2 Equações hidráulicas básicas
 
@@ -177,7 +177,7 @@ $$H_{in,j} = \max_k \left[ H_k + \left(1 + \frac{k_\%}{100}\right) \sum_{m \le k
 
 $$H_{in,j} = H_{jus,j} + h_{t,j} + \Delta z_j \qquad (15)$$
 
-**Escolha do tubo.** A conferência do PN segue Barros (2023, cap. 6). Quando o usuário não define o tubo, a planilha sugere, entre os tubos marcados no catálogo, o de menor PN que suporta a pressão do trecho e, entre esses, o de menor diâmetro com $V \le V_{máx}$. O trecho é marcado como PROVISÓRIO quando falta tubo, falta a porcentagem de perda localizada, a velocidade passa do limite ou o PN é insuficiente.
+**Escolha do tubo.** A conferência do PN segue Barros (2023, cap. 6). Quando o usuário não define o tubo, a planilha sugere, entre os tubos marcados na aba TUBOS, o de menor PN que suporta a pressão do trecho e, entre esses, o de menor diâmetro com $V \le V_{máx}$. O trecho é marcado como PROVISÓRIO quando falta tubo, falta a porcentagem de perda localizada, a velocidade passa do limite ou o PN é insuficiente.
 
 ## 5.5 Setores (aba SETORES (cálculo))
 

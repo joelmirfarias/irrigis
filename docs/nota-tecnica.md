@@ -105,9 +105,9 @@ O comando **Folha ABNT** cria um layout em A4, A3 ou A2 (paisagem) com moldura, 
 | Fator do desnível na lateral | 0,5 (Barros, 2022, eq. 8.37) |
 | Comprimento equivalente da inserção do emissor, $L_e$ | 0,23 m por emissor (emissor conectado na linha; Barros, 2022, eq. 3.25) |
 | Variação de pressão admitida no setor | 20% da pressão de serviço (Barros, 2023) |
-| Folga da bomba | 10% |
-| Velocidade máxima | 2,0 m s⁻¹ (lateral); 1,5 m s⁻¹ (derivação, secundária, principal, adutora); 1,0 m s⁻¹ (sucção) |
-| Perda localizada (% da perda contínua) | 5% (derivação, secundária, principal, adutora; Barros, 2023); 50% (sucção, critério dos autores); na lateral, por comprimento equivalente |
+| Folga da bomba | 4% na AMT (até 125 m.c.a.; acima, +5 m.c.a.) e 5% na vazão (até 100 m³ h⁻¹; acima, 3%) (Netafim, 2014, citado por Barros, 2022, item 8.7.2) |
+| Velocidade máxima | 2,0 m s⁻¹ (lateral); 1,5 m s⁻¹ (derivação, secundária, principal, adutora); 1,0 m s⁻¹ (sucção) (Barros, 2022, item 8.6) |
+| Perda localizada | 5% da AMT (Barros, 2022, eq. 8.43); na lateral, por comprimento equivalente. A planilha permite, como alternativa, uma porcentagem da perda contínua por trecho (adotada igual a zero) |
 
 Os coeficientes seguem Barros (2022; 2023). Os valores são critérios de projeto e podem ser alterados pelo usuário. O tubo de cada trecho vem de um catálogo (aba CATÁLOGO) com diâmetro interno e PN.
 
@@ -129,7 +129,7 @@ Perda de carga contínua pela equação de Darcy-Weisbach, para um trecho de com
 
 $$h_f = f \, \frac{L}{D} \, \frac{V^2}{2g} \qquad (4)$$
 
-Perda localizada como porcentagem $k_\%$ da perda contínua (BARROS, 2023, cap. 3), e perda total:
+Perda localizada, opcional por trecho, como porcentagem $k_\%$ da perda contínua (BARROS, 2023, cap. 3), e perda total. No projeto, adota-se $k_\% = 0$ nos trechos, e a perda localizada entra na AMT (equação 19):
 
 $$h_l = h_f \, \frac{k_\%}{100}, \qquad h_t = h_f + h_l \qquad (5)$$
 
@@ -204,15 +204,21 @@ A perda no caminho de cada setor é recalculada com a vazão do próprio setor e
 
 $$h_{caminho,s} = \sum_{j \in caminho(s)} f_j \, \frac{L_j}{D_j}\,\frac{V_j^2}{2g}\left(1 + \frac{k_{\%,j}}{100}\right), \qquad V_j = \frac{Q_s/3600}{\pi D_j^2/4} \qquad (18)$$
 
-AMT de cada setor, com $H_{cav}$ a pressão no cavalete, $z_{cav}$ a cota do cavalete e $NA$ o nível da água na captação:
+A pressão no início da derivação segue $H_{ind} = H_{in,ll} + h_{f,der} \pm \Delta z_{der}$ (BARROS, 2022, eq. 8.42), aplicada a cada lateral pela equação 14.
 
-$$AMT_s = H_{cav,s} + h_{caminho,s} + (z_{cav,s} - NA) + h_{filtro} \qquad (19)$$
+AMT de cada setor, com $H_{cav}$ a pressão no cavalete (pressão no início da derivação), $z_{cav}$ a cota do cavalete, $NA$ o nível da água na captação e $p_{loc} = 5\%$ a perda localizada (BARROS, 2022, eq. 8.43):
 
-O setor crítico é o de maior AMT. A AMT de projeto aplica a folga da bomba:
+$$AMT_s = \left[H_{cav,s} + h_{caminho,s} + (z_{cav,s} - NA) + h_{filtro}\right]\left(1 + \frac{p_{loc}}{100}\right) \qquad (19)$$
 
-$$AMT_{proj} = \max_s AMT_s \left(1 + \frac{folga}{100}\right) \qquad (20)$$
+Essa forma corresponde à de Barros (2022, eq. 8.43): a perda nas linhas principal, de recalque e de sucção ($h_{caminho}$), a pressão no início da derivação, os desníveis geométricos da sucção e do recalque ($z_{cav} - NA$) e a perda nos filtros, com a perda localizada de 5% da altura manométrica.
 
-Potência no eixo, em cv, com $Q_s$ em m³ h⁻¹ e $\eta$ o rendimento da bomba no ponto de operação (do catálogo do fabricante):
+O setor crítico é o de maior AMT. A AMT de projeto e a vazão de projeto da bomba aplicam as folgas do Manual de Projetos da Netafim (2014), adotadas por Barros (2022, item 8.7.2):
+
+$$AMT_{proj} = \begin{cases} 1{,}04\,\max_s AMT_s, & \max_s AMT_s \le 125 \text{ m} \\ \max_s AMT_s + 5, & \text{caso contrário} \end{cases} \qquad (20)$$
+
+$$Q_{proj} = \begin{cases} 1{,}05\,\max_s Q_s, & \max_s Q_s \le 100 \text{ m}^3\,\text{h}^{-1} \\ 1{,}03\,\max_s Q_s, & \text{caso contrário} \end{cases} \qquad (20a)$$
+
+Com esses valores, a bomba é escolhida nas curvas dos catálogos, no ponto de isorrendimento, como recomenda Barros (2022). A planilha também estima, apenas como referência, a potência no eixo em cv, com $\eta$ o rendimento da bomba no ponto de operação (BERNARDO; SOARES; MANTOVANI, 2006):
 
 $$P_s = \frac{1000 \, (Q_s/3600) \, AMT_s \, (1 + folga/100)}{75\,\eta} \qquad (21)$$
 
@@ -234,7 +240,7 @@ Cada linha das abas de cálculo tem uma coluna "Situação". O resultado sai com
 
 - O plugin não executa cálculo hidráulico; todo o dimensionamento é feito na planilha.
 - O sistema trata apenas gotejamento, com um setor em operação por vez, e não resolve redes em anel (malha).
-- As perdas localizadas são estimadas como porcentagem da perda contínua (e, nas laterais, por comprimento equivalente).
+- As perdas localizadas são estimadas como 5% da AMT (e, nas laterais, por comprimento equivalente), sem cálculo peça a peça.
 - A equação de Blasius vale para tubos lisos em regime turbulento ($Re$ até cerca de 10⁵); a planilha não trata o regime laminar separadamente.
 - As cotas lidas do MDE dependem da resolução e da exatidão vertical do modelo. Modelos globais, como o Copernicus GLO-30 (pixel de cerca de 30 m, exatidão vertical absoluta inferior a 4 m, LE90, e modelo de superfície), não são recomendados para projeto; em caso real, o MDE deve ser produzido a partir de levantamento topográfico de campo.
 - A lista de materiais não inclui todas as conexões e peças.
@@ -245,7 +251,9 @@ BARROS, A. C. *Projetos de irrigação por gotejamento e microaspersão*. Arapir
 
 BARROS, A. C. *Hidráulica para projetos de irrigação*. Arapiraca: Edição do autor, 2023.
 
-BERNARDO, S.; SOARES, A. A.; MANTOVANI, E. C. *Manual de irrigação*. 8. ed. Viçosa: UFV, 2006. [Para AMT e potência da bomba; conferir a página.]
+BERNARDO, S.; SOARES, A. A.; MANTOVANI, E. C. *Manual de irrigação*. 8. ed. Viçosa: UFV, 2006. [Para a potência da bomba; conferir a página.]
+
+NETAFIM. *Manual de projetos*. 2014. [Citado por Barros (2022); referência completa a confirmar.]
 
 EUROPEAN SPACE AGENCY. *Copernicus DEM: global and European digital elevation model*. Disponível em: https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM. Acesso em: 11 dez. 2026.
 

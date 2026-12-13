@@ -1,0 +1,19 @@
+name: Zip do plugin no release
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gerar irrigis.zip (pasta irrigis/ na raiz do zip)
+        run: |
+          git archive --format=zip --prefix=irrigis/ -o irrigis.zip HEAD:irrigis
+          unzip -l irrigis.zip | grep -q ' irrigis/metadata.txt$'
+      - name: Anexar ao release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" irrigis.zip --clobber

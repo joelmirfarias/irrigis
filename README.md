@@ -10,7 +10,7 @@ O IrriGIS **desenha** a rede de irrigação, os setores, os talhões e as linhas
 
 ## Instalar
 1. No QGIS: *Complementos > Gerenciar e instalar complementos > Instalar a partir do ZIP*.
-2. Escolha o `irrigis.zip` (pasta `irrigis/` compactada) e clique em *Instalar complemento*.
+2. Escolha o `irrigis.zip` e clique em *Instalar complemento*. Baixe-o na seção *Assets* do [último release](https://github.com/joelmirfarias/irrigis/releases/latest). **Não use** o *Source code (zip)* do release nem o arquivo do DOI do Zenodo: eles trazem o repositório inteiro e o QGIS acusa "Arquivo de metadados faltando".
 3. Aparece a barra **IrriGIS**. O menu *Complementos > IrriGIS* tem também os atalhos de desenho.
 
 ## Botões

@@ -76,7 +76,7 @@ Versão 0.11.2. Testada em QGIS 3.34 sem interface gráfica. Ainda não testada 
 - Dimensões do carimbo ABNT: conferir com a norma (NBR 10068/10582) e o orientador.
 
 ## Nota técnica
-As rotinas do plugin e todas as fórmulas da planilha estão descritas em [`docs/nota-tecnica.md`](docs/nota-tecnica.md).
+As rotinas do plugin e todas as fórmulas da planilha estão descritas em [`docs/nota-tecnica.md`](docs/nota-tecnica.md). A versão formatada em ABNT (PDF e Word, referente à versão 0.11.2) está em [`docs/nota-tecnica/`](docs/nota-tecnica/).
 
 ## Licença
 GNU General Public License v3.0 (veja o arquivo `LICENSE`), licença compatível com o QGIS.
